@@ -64,6 +64,7 @@ header.stuck{box-shadow:0 .5px 0 var(--line)}
 nav{position:relative;display:flex;gap:2px;background:var(--chip);padding:2px;border-radius:10px;overflow-x:auto;scrollbar-width:none}
 nav::-webkit-scrollbar{display:none}
 nav .thumb{position:absolute;left:0;top:2px;bottom:2px;width:0;border-radius:8px;background:var(--seg);box-shadow:var(--seg-sh);pointer-events:none;transition:transform .5s var(--ease),width .5s var(--ease)}
+nav .badge{display:inline-block;min-width:16px;height:16px;line-height:16px;border-radius:8px;background:var(--danger);color:#fff;font-size:11px;padding:0 4px;margin-left:5px;vertical-align:1px}
 nav button{position:relative;z-index:1;display:inline-grid;justify-items:center;background:none;border:0;color:var(--text);padding:6px 15px;border-radius:8px;cursor:pointer;font:500 13px/1.3 var(--font);letter-spacing:-.01em;white-space:nowrap;transition:opacity .2s}
 nav button:after{content:attr(data-l);font-weight:600;height:0;visibility:hidden;overflow:hidden}/* 按粗体占宽，选中变粗时不挤动相邻标签 */
 nav button.on{font-weight:600}
@@ -450,6 +451,19 @@ pre.out{white-space:pre-wrap;word-break:break-all;background:var(--chip);border-
 
 <div class="mask" id="expMask"><div class="modal" id="expBox" style="max-width:560px"></div></div>
 
+<div class="mask" id="reqMask">
+  <form class="modal" id="reqForm" autocomplete="off" style="max-width:520px">
+    <div class="grab"></div>
+    <h2>申请站点</h2>
+    <div class="help" style="margin-bottom:10px">填想加的 Emby 地址，管理员审核后添加。</div>
+    <div class="f"><label>名称</label><input type="text" name="name" maxlength="40" placeholder="如：某某服" required></div>
+    <div class="f"><label>Emby 地址</label><input type="text" name="upstream" placeholder="https://emby.example.com:443" required></div>
+    <div class="f"><label>备用线路（可选）</label><div id="reqBackups"><input type="text" placeholder="再填一条，有值会自动多出一行"></div></div>
+    <div class="err" id="reqErr"></div>
+    <div class="acts"><button type="button" class="btn" data-close>取消</button><div class="sp"></div><button type="submit" class="btn pri">提交申请</button></div>
+  </form>
+</div>
+
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -734,6 +748,8 @@ function render() {
   if (isViewer() && tab !== 'stats') tab = 'sites';
   const entering = shownTab !== tab; shownTab = tab;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  const sb = $('nav button[data-t=sites]'), pc = pendingCount();
+  if (sb) sb.innerHTML = '站点' + (pc ? `<span class="badge">${pc}</span>` : '');
   if ($('nav button[data-t=keepalive]')) $('nav button[data-t=keepalive]').style.display = isNode() ? 'none' : '';
   moveThumb();
   $('#uptime').textContent = `v${S.version} · 已运行 ${fmtUptime(S.uptime)}`;
@@ -781,9 +797,10 @@ function renderSites(entering) {
     <div class="tot"><div class="eb">累计流量</div><b>${num('t.b', tot.b, 'b')}</b><div class="cap">${tot.r} 次请求${tot.x ? ` · 节点间转发 ${fmtBytes(tot.x)}` : ''}</div></div>
   </div>
   ${isNode() ? `<div class="notice">这台服务器是<b>从节点</b>，站点和设置由主节点 <code>${esc(S.cluster.master_url)}</code> 同步，只能查看。本页只显示本机数据，全部节点的汇总看主节点。${syncLine()}</div>`
-    : ''}`;
+    : requestsHTML()}`;
   const search = sites.length > 4 ? `<input type="search" id="siteQ" data-keep placeholder="搜索站点" value="${esc(siteQ)}" style="max-width:200px">` : '';
-  morph($('#pacts'), search + (isRO() ? '' : '<button class="btn" id="btnExport">导出账号</button><button class="btn pri" id="btnAdd">＋ 添加站点</button>'));
+  morph($('#pacts'), search + (isNode() ? '' : '<button class="btn" id="btnReq">申请站点</button>') + (isRO() ? '' : '<button class="btn" id="btnExport">导出账号</button><button class="btn pri" id="btnAdd">＋ 添加站点</button>'));
+  if ($('#btnReq')) $('#btnReq').onclick = openReq;
   if ($('#siteQ')) $('#siteQ').oninput = e => { siteQ = e.target.value; renderSites(); };
   const q = siteQ.trim().toLowerCase();
   const shown = !q || sites.length <= 4 ? sites : sites.filter(s => [s.name, s.path, s.host, s.remark, s.upstream, String(s.port || '')].some(v => (v || '').toLowerCase().includes(q)));
@@ -822,6 +839,7 @@ function renderSites(entering) {
   tweenNums($('.wrap'), entering);
   if ($('#btnAdd')) $('#btnAdd').onclick = () => openForm(null);
   if ($('[data-add]')) $('[data-add]').onclick = () => openForm(null);
+  bindRequests();
   if ($('#btnExport')) $('#btnExport').onclick = () => { renderExport(); openMask('#expMask'); };
   $('#main').querySelectorAll('[data-act]').forEach(el => el.onclick = e => siteAction(el, e));
   bindDrag();
@@ -1479,6 +1497,69 @@ function renderHelp() {
 }
 
 
+// ---- 站点申请 ----
+function openReq() {
+  const f = $('#reqForm'); f.reset();
+  $('#reqErr').textContent = '';
+  $('#reqBackups').innerHTML = '<input type="text" placeholder="再填一条，有值会自动多出一行">';
+  openMask('#reqMask');
+}
+$('#reqBackups').addEventListener('input', () => {
+  const box = $('#reqBackups'), ins = [...box.querySelectorAll('input')];
+  if (ins[ins.length - 1].value.trim() && ins.length < 8) box.insertAdjacentHTML('beforeend', '<input type="text" placeholder="再填一条">');
+});
+$('#reqForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, backups = [...$('#reqBackups').querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean);
+  $('#reqErr').textContent = '';
+  let r;
+  try { r = await api('POST', '/api/site-requests', {name: f.name.value, upstream: f.upstream.value, backups}); }
+  catch (err) { $('#reqErr').textContent = err.message; return; }
+  closeMask('#reqMask');
+  if (r.exists) toast(`该线路已有站点「${r.site}」，不用重复申请`);
+  else if (r.replaced) toast(`同线路已有申请「${r.name}」，已换成你这次提交的`);
+  else toast('已提交，等管理员审核');
+  S = await api('GET', '/api/state'); render();
+};
+$('#reqMask [data-close]').onclick = () => closeMask('#reqMask');
+
+const statusTxt = {pending: '待审核', approved: '已通过', rejected: '已拒绝'}, statusCls = {pending: 'w', approved: 'g', rejected: ''};
+let reqOpen = null; // null = 有待审核就展开；true/false = 用户手动开合过
+const pendingCount = () => (S.site_requests || []).filter(q => q.status === 'pending').length;
+// 同步生成，直接拼进 renderSites 的 html，随 3 秒轮询一起 morph
+function requestsHTML() {
+  const list = S.site_requests || [];
+  if (!list.length) return '';
+  const pending = pendingCount();
+  return `<details id="reqPanel" ${(reqOpen ?? pending > 0) ? 'open' : ''}>
+    <summary>站点申请 <span class="kv" style="font-weight:400">${pending ? pending + ' 条待审核' : list.length + ' 条'}</span></summary>
+    ${list.map(q => `<div class="row" data-req="${esc(q.id)}" style="padding:8px 0;border-top:1px solid var(--line);align-items:flex-start;gap:12px">
+      <div style="flex:1;min-width:0"><b>${esc(q.name)}</b> <span class="chip ${statusCls[q.status]}">${statusTxt[q.status]}</span>
+        <div class="kv mono" style="word-break:break-all">${esc(q.upstream)}${(q.backups || []).map(b => '<br>' + esc(b)).join('')}</div>
+        <div class="kv">${fmtAgo(q.created)}${q.ip ? ' · ' + esc(q.ip) : ''}${q.ua ? ' · ' + esc(q.ua.slice(0, 60)) : ''}${q.reason ? ' · 原因：' + esc(q.reason) : ''}</div></div>
+      ${isRO() ? '' : q.status === 'pending'
+        ? `<button class="btn sm pri" data-rq="approve">通过</button><button class="btn sm" data-rq="reject">拒绝</button>`
+        : `<button class="btn sm dan" data-rq="del">删除</button>`}</div>`).join('')}</details>`;
+}
+function bindRequests() {
+  const p = $('#reqPanel'); if (!p) return;
+  p.ontoggle = () => { reqOpen = p.open; };
+  p.querySelectorAll('[data-rq]').forEach(b => b.onclick = async () => {
+    const id = b.closest('[data-req]').dataset.req, act = b.dataset.rq;
+    try {
+      if (act === 'del') { if (!confirm('删除这条申请？')) return; await api('DELETE', '/api/site-requests/' + id); }
+      else if (act === 'reject') { const reason = prompt('拒绝原因（可留空）', ''); if (reason === null) return; await api('PUT', '/api/site-requests/' + id, {action: 'reject', reason}); }
+      else {
+        const r = await api('PUT', '/api/site-requests/' + id, {action: 'approve'});
+        openForm(null);
+        const f = $('#form'); f.name.value = r.name; f.upstream.value = r.upstream; f.backups.value = (r.backups || []).join('\n');
+        toast('已按申请预填，补好端口 / 密钥后保存');
+      }
+    } catch (e) { toast(e.message); }
+    S = await api('GET', '/api/state'); render();
+  });
+}
+
 // ---- 统计 ----
 let statDays = 7;
 async function renderStats() {
@@ -1651,7 +1732,7 @@ async function load() {
 function startTimer() {
   clearInterval(timer);
   timer = setInterval(async () => {
-    if (document.hidden || !S || $('#mask').classList.contains('show') || $('#expMask').classList.contains('show') || acctEdit || Date.now() < quietUntil) return;
+    if (document.hidden || !S || $('#mask').classList.contains('show') || $('#expMask').classList.contains('show') || $('#reqMask').classList.contains('show') || acctEdit || Date.now() < quietUntil) return;
     try {
       if (tab === 'sites') { S = await api('GET', '/api/state'); render(); }
       else if (tab === 'logs' && !logPaused) refreshLogs();
