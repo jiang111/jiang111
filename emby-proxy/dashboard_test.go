@@ -96,3 +96,11 @@ func TestChartsJS(t *testing.T) {
 		t.Fatalf("charts.js: %d", code)
 	}
 }
+
+func TestDashboardPage(t *testing.T) {
+	_, srv, _ := newAdmin(t, &Config{})
+	code, out := adminDo(t, srv, nil, "GET", "/dashboard", "")
+	if code != 200 || !strings.Contains(out, "<!doctype html>") || !strings.Contains(out, "/charts.js") || !strings.Contains(out, "/api/dashboard") {
+		t.Fatalf("dashboard page: %d %.200s", code, out)
+	}
+}

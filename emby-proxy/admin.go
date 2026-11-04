@@ -37,6 +37,12 @@ func (a *Admin) Handler() http.Handler {
 		w.Write(indexHTML)
 	})
 	mux.HandleFunc("POST /api/login", a.login)
+	mux.HandleFunc("GET /dashboard", func(w http.ResponseWriter, r *http.Request) { // 数据大屏（页面不含数据，脚本带登录 Cookie 取 /api/dashboard）
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+		w.Write(dashboardHTML)
+	})
 	mux.HandleFunc("GET /export", a.serveExportPage)  // 一键导出账号页（导出密码在链接里，不用登录）
 	mux.HandleFunc("POST /export/data", a.exportData) // 导出页脚本取数据（校验导出密码）
 	mux.HandleFunc("POST /api/export-key", a.auth(a.nodeReadOnly(a.resetExportKey)))

@@ -20,6 +20,9 @@ var indexHTML []byte
 //go:embed web/charts.js
 var chartsJS []byte
 
+//go:embed web/dashboard.html
+var dashboardHTML []byte
+
 func main() {
 	cfgPath := flag.String("config", envOr("CONFIG", "data/config.json"), "配置文件路径")
 	flag.Parse()
