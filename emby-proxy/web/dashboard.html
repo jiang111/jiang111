@@ -72,7 +72,7 @@ function render(d) {
   const site5 = d.sites_today.slice(0, 5).map(s => ({name: s.name, v: s.plays}));
   const countries = d.countries.map(c => ({name: c.name, v: c.plays}));
   const players = d.players.map(p => ({name: p.name, v: p.plays}));
-  const heatTot = d.sites_today.map(s => ({name: s.name, v: s.plays})).filter(r => r.v);
+  const heatTot = d.sites_week.map(s => ({name: s.name, v: s.plays})).filter(r => r.v);
   const rt = d.realtime.series, rtDays = rt.map((_, i) => String(i));
   $('#app').innerHTML = `
   <div class="top"><h1>Emby 反代 · 数据大屏</h1><div class="sp"></div>
@@ -91,9 +91,9 @@ function render(d) {
     <div class="card"><h3>今天各站点开播</h3>${barList(site5, v => v + ' 次')}</div>
     <div class="card"><h3>国家分布（7 天）</h3>${barList(countries, v => v + ' 次')}</div>
     <div class="card"><h3>播放器排行（7 天）</h3>${barList(players, v => v + ' 次')}</div>
-    <div class="card"><h3>${d.nodes ? '节点' : '今天各站点流量'}</h3>${d.nodes
+    <div class="card"><h3>${d.nodes ? '节点' : '7 天各站点流量'}</h3>${d.nodes
       ? (d.nodes.length ? d.nodes.map(n => `<div class="node"><span class="dot ${n.online ? 'on' : ''}"></span><span>${escHtml(n.name)}</span><span class="sp"></span><span class="kv">今天 ${n.plays_today} 次</span></div>`).join('') : '<div class="kv">还没有从节点上报</div>')
-      : barList(d.sites_today.map(s => ({name: s.name, v: s.bytes})).filter(r => r.v), fmtBytes)}</div>
+      : barList(d.sites_week.map(s => ({name: s.name, v: s.bytes})).filter(r => r.v), fmtBytes)}</div>
   </div>`;
   $('#fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 }

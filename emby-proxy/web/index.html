@@ -1535,7 +1535,7 @@ function requestsHTML() {
     <summary>站点申请 <span class="kv" style="font-weight:400">${pending ? pending + ' 条待审核' : list.length + ' 条'}</span></summary>
     ${list.map(q => `<div class="row" data-req="${esc(q.id)}" style="padding:8px 0;border-top:1px solid var(--line);align-items:flex-start;gap:12px">
       <div style="flex:1;min-width:0"><b>${esc(q.name)}</b> <span class="chip ${statusCls[q.status]}">${statusTxt[q.status]}</span>
-        <div class="kv mono" style="word-break:break-all">${esc(q.upstream)}${(q.backups || []).map(b => '<br>' + esc(b)).join('')}</div>
+        ${q.upstream ? `<div class="kv mono" style="word-break:break-all">${esc(q.upstream)}${(q.backups || []).map(b => '<br>' + esc(b)).join('')}</div>` : ''}
         <div class="kv">${fmtAgo(q.created)}${q.ip ? ' · ' + esc(q.ip) : ''}${q.ua ? ' · ' + esc(q.ua.slice(0, 60)) : ''}${q.reason ? ' · 原因：' + esc(q.reason) : ''}</div></div>
       ${isRO() ? '' : q.status === 'pending'
         ? `<button class="btn sm pri" data-rq="approve">通过</button><button class="btn sm" data-rq="reject">拒绝</button>`
@@ -1543,7 +1543,8 @@ function requestsHTML() {
 }
 function bindRequests() {
   const p = $('#reqPanel'); if (!p) return;
-  p.ontoggle = () => { reqOpen = p.open; };
+  // 只记用户自己的开合；morph 改 open 属性也会触发 toggle，不能在那里记
+  p.querySelector('summary').onclick = () => { reqOpen = !p.open; };
   p.querySelectorAll('[data-rq]').forEach(b => b.onclick = async () => {
     const id = b.closest('[data-req]').dataset.req, act = b.dataset.rq;
     try {

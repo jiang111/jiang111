@@ -104,3 +104,35 @@ func TestDashboardPage(t *testing.T) {
 		t.Fatalf("dashboard page: %d %.200s", code, out)
 	}
 }
+
+// 主节点大屏：实时流量 / 在线 IP 要合并从节点上报；7 天各站点合计；国家 / 播放器合并上报。
+func TestDashboardMergesNodes(t *testing.T) {
+	master, _, do, id, _ := clusterMaster(t)
+	tok := master.cfg.Cluster.Token
+	master.daily.play(id, "1.1.1.1", "100", "CN", "SenPlayer/6")
+	series := make([]int64, 60)
+	series[59] = 500
+	rep := map[string]any{"name": "isif", "sites": map[string]StatsView{id: {Series: series, IPs: []ConnIP{{IP: "9.9.9.9", N: 1}, {IP: "8.8.8.8", N: 1}}}},
+		"daily": map[string]map[string]DayStat{dayOf(time.Now()): {id: {Plays: 2, Countries: map[string]int64{"JP": 2}, Players: map[string]int64{"Infuse": 2}}}}}
+	body, _ := json.Marshal(rep)
+	if code, out := do("POST", "/api/cluster/report", string(body), "Authorization", "Bearer "+tok); code != 200 {
+		t.Fatal(out)
+	}
+	_, out := do("GET", "/api/dashboard", "")
+	var v dashboardView
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatal(err)
+	}
+	if v.Realtime.Series[59] != 500 || v.Realtime.Online != 2 {
+		t.Fatalf("realtime should include node report: %+v", v.Realtime)
+	}
+	if v.Today.Plays != 3 || len(v.SitesWeek) != 1 || v.SitesWeek[0].Plays != 3 {
+		t.Fatalf("today=%+v week=%+v", v.Today, v.SitesWeek)
+	}
+	if len(v.Countries) != 2 || v.Countries[0].Code != "JP" || v.Countries[0].Plays != 2 || v.Players[0].Name != "Infuse" {
+		t.Fatalf("merged countries/players: %+v %+v", v.Countries, v.Players)
+	}
+	if len(v.Nodes) != 1 || v.Nodes[0].Name != "isif" || !v.Nodes[0].Online || v.Nodes[0].PlaysToday != 2 {
+		t.Fatalf("nodes: %+v", v.Nodes)
+	}
+}

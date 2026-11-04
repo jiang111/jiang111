@@ -22,6 +22,7 @@ type dashboardView struct {
 	Bytes      []int64       `json:"bytes"`
 	Heat       [][24]int64   `json:"heat"`
 	SitesToday []dashSite    `json:"sites_today"`
+	SitesWeek  []dashSite    `json:"sites_week"`
 	Countries  []dashCountry `json:"countries"`
 	Players    []dashCount   `json:"players"`
 	Realtime   dashRealtime  `json:"realtime"`
@@ -81,6 +82,7 @@ func (a *Admin) dashboardAPI(w http.ResponseWriter, r *http.Request) {
 	viewer := roleOf(r) == "viewer"
 	data := a.mergedDaily(dashboardDays) // 内部自己加锁，先于 m.mu 调用
 	var snap *statsSnapshot
+	self := m.selfName() // 自己加锁，先于 m.mu 调用
 	if m.isMaster() {
 		snap = a.cluster.statsSnapshot()
 	}
@@ -88,7 +90,7 @@ func (a *Admin) dashboardAPI(w http.ResponseWriter, r *http.Request) {
 	today := dayOf(now)
 	v := dashboardView{Role: "admin", Now: now.Unix(), Days: make([]string, dashboardDays), Plays: make([]int64, dashboardDays),
 		Bytes: make([]int64, dashboardDays), Heat: make([][24]int64, dashboardDays), Realtime: dashRealtime{Series: make([]int64, 60)},
-		SitesToday: []dashSite{}, Countries: []dashCountry{}}
+		SitesToday: []dashSite{}, SitesWeek: []dashSite{}, Countries: []dashCountry{}}
 	if viewer {
 		v.Role = "viewer"
 	}
@@ -97,8 +99,10 @@ func (a *Admin) dashboardAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	countries, players := map[string]int64{}, map[string]int64{}
 	online := map[string]bool{}
+	week := map[string]*dashSite{}
 
 	m.mu.RLock()
+	withSelf := m.cfg.Cluster.AdvertiseAddr != ""
 	names := map[string]string{}
 	for _, s := range m.cfg.Sites {
 		if viewer && !s.Enabled {
@@ -109,10 +113,14 @@ func (a *Admin) dashboardAPI(w http.ResponseWriter, r *http.Request) {
 		if st == nil {
 			continue
 		}
-		for i, b := range st.series() {
+		sv := st.view()
+		if snap != nil { // 主节点：本机 + 各在线节点，IP 去重
+			sv, _ = snap.site(s.ID, self, sv, withSelf)
+		}
+		for i, b := range sv.Series {
 			v.Realtime.Series[i] += b
 		}
-		for _, c := range st.connIPs() {
+		for _, c := range sv.IPs {
 			online[c.IP] = true
 		}
 	}
@@ -130,8 +138,15 @@ func (a *Admin) dashboardAPI(w http.ResponseWriter, r *http.Request) {
 				v.Heat[i][h] += ds.Hours[h]
 			}
 			v.Week.Plays += ds.Plays
-			v.Week.IPs += ds.IPs
+			v.Week.IPs += ds.IPs // 各天各站点直接相加，只是个量级
 			v.Week.Bytes += ds.Bytes
+			ws := week[id]
+			if ws == nil {
+				ws = &dashSite{Name: names[id]}
+				week[id] = ws
+			}
+			ws.Plays += ds.Plays
+			ws.Bytes += ds.Bytes
 			countries = addCounts(countries, ds.Countries)
 			players = addCounts(players, ds.Players)
 		}
@@ -148,12 +163,19 @@ func (a *Admin) dashboardAPI(w http.ResponseWriter, r *http.Request) {
 			v.SitesToday = append(v.SitesToday, dashSite{Name: name, Plays: ds.Plays, Bytes: ds.Bytes})
 		}
 	}
-	slices.SortFunc(v.SitesToday, func(a, b dashSite) int {
+	for _, ws := range week {
+		if ws.Plays > 0 || ws.Bytes > 0 {
+			v.SitesWeek = append(v.SitesWeek, *ws)
+		}
+	}
+	byPlays := func(a, b dashSite) int {
 		if a.Plays != b.Plays {
 			return int(b.Plays - a.Plays)
 		}
 		return strings.Compare(a.Name, b.Name)
-	})
+	}
+	slices.SortFunc(v.SitesToday, byPlays)
+	slices.SortFunc(v.SitesWeek, byPlays)
 	for _, c := range topCounts(countries, 10) {
 		v.Countries = append(v.Countries, dashCountry{Code: c.Name, Name: countryName(c.Name), Plays: c.Plays})
 	}

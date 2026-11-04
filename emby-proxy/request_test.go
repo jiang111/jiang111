@@ -172,3 +172,18 @@ func TestSiteRequestPendingCap(t *testing.T) {
 		t.Fatalf("over cap should be 429, got %d", code)
 	}
 }
+
+// 通过后的申请线路就是线上站点的上游，只读账号看不到。
+func TestViewerHidesApprovedUpstream(t *testing.T) {
+	_, srv, admin, viewer := requestSetup(t)
+	adminDo(t, srv, viewer, "POST", "/api/site-requests", `{"name":"B服","upstream":"https://b.example.net","backups":["https://b2.example.net"]}`, csrfHeader, "1")
+	list, _ := stateRequests(t, srv, admin)
+	adminDo(t, srv, admin, "PUT", "/api/site-requests/"+list[0].ID, `{"action":"approve"}`, csrfHeader, "1")
+	vlist, out := stateRequests(t, srv, viewer)
+	if vlist[0].Status != "approved" || vlist[0].Upstream != "" || len(vlist[0].Backups) != 0 || strings.Contains(out, "b.example.net") {
+		t.Fatalf("viewer should not see approved upstream: %s", out)
+	}
+	if alist, _ := stateRequests(t, srv, admin); alist[0].Upstream != "https://b.example.net" {
+		t.Fatal("admin should still see upstream")
+	}
+}

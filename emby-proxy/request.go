@@ -69,13 +69,17 @@ func (m *Manager) pruneRequestsLocked() {
 	}
 }
 
-// requestList 返回申请列表（新的在前），给 /api/state 用。调用方需持有 m.mu（读锁即可）。viewer 去掉提交者 IP / UA。
+// requestList 返回申请列表（新的在前），给 /api/state 用。调用方需持有 m.mu（读锁即可）。
+// viewer 去掉提交者 IP / UA，已通过的还去掉线路（它已经是某个站点的上游）。
 func (m *Manager) requestList(viewer bool) []SiteRequest {
 	out := make([]SiteRequest, 0, len(m.cfg.SiteRequests))
 	for i := len(m.cfg.SiteRequests) - 1; i >= 0; i-- { // 后追加的在前，同一秒提交的也按先后排
 		c := *m.cfg.SiteRequests[i]
 		if viewer {
 			c.IP, c.UA = "", ""
+			if c.Status == "approved" { // 通过的就是线上站点的上游，只读账号看不到上游
+				c.Upstream, c.Backups = "", nil
+			}
 		}
 		out = append(out, c)
 	}
