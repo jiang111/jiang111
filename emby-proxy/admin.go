@@ -65,6 +65,7 @@ func (a *Admin) Handler() http.Handler {
 	mux.HandleFunc("GET /api/update", a.auth(a.updateInfo))
 	mux.HandleFunc("POST /api/update", a.auth(a.startUpdate))
 	mux.HandleFunc("GET /api/stats", a.authView(a.statsAPI))
+	mux.HandleFunc("GET /api/dashboard", a.authView(a.dashboardAPI))
 	mux.HandleFunc("PUT /api/sites/order", a.auth(a.nodeReadOnly(a.reorderSites)))
 	mux.HandleFunc("POST /api/lines/probe", a.auth(a.probeAll))
 	mux.HandleFunc("PUT /api/ip-pref", a.auth(a.nodeReadOnly(a.saveIPPref)))
