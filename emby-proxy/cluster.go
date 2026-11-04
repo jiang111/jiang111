@@ -356,7 +356,7 @@ func (c *Cluster) apply(p *syncPayload) error {
 	m.uni.mu.Lock()
 	m.uni.sites = nil
 	m.uni.mu.Unlock()
-	m.cfg.Accounts, m.cfg.ExportKey, m.cfg.ViewerPasswords = nil, "", nil // 站点账号、导出密码只在主节点（例如主节点改成从节点时清掉）
+	m.cfg.Accounts, m.cfg.ExportKey, m.cfg.ViewerPasswords, m.cfg.SiteRequests = nil, "", nil, nil // 站点账号、导出密码、只读账号、站点申请只在主节点（例如主节点改成从节点时清掉）
 	if len(p.CertPEM) > 0 {
 		m.cfg.NginxCert, m.cfg.NginxKey = filepath.Join(m.hostSSLDir(), "fullchain.pem"), filepath.Join(m.hostSSLDir(), "privkey.pem")
 	} else {

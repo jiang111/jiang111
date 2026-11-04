@@ -48,6 +48,9 @@ func (a *Admin) Handler() http.Handler {
 	mux.HandleFunc("GET /api/state", a.authView(a.state))
 	mux.HandleFunc("GET /api/logs", a.auth(a.logsAPI))
 	mux.HandleFunc("PUT /api/viewers", a.auth(a.saveViewers))
+	mux.HandleFunc("POST /api/site-requests", a.authView(a.nodeReadOnly(a.submitRequest)))
+	mux.HandleFunc("PUT /api/site-requests/{id}", a.auth(a.nodeReadOnly(a.reviewRequest)))
+	mux.HandleFunc("DELETE /api/site-requests/{id}", a.auth(a.nodeReadOnly(a.deleteRequest)))
 	mux.HandleFunc("POST /api/sites", a.auth(a.nodeReadOnly(a.saveSite)))
 	mux.HandleFunc("PUT /api/sites/{id}", a.auth(a.nodeReadOnly(a.saveSite)))
 	mux.HandleFunc("DELETE /api/sites/{id}", a.auth(a.nodeReadOnly(a.deleteSite)))
@@ -340,18 +343,19 @@ func (a *Admin) state(w http.ResponseWriter, r *http.Request) {
 			"port_bind": m.cfg.PortBind, "nginx_cert": m.cfg.NginxCert, "nginx_key": m.cfg.NginxKey, "nginx_ipv6": m.cfg.NginxIPv6,
 			"cert": m.certInfo(),
 		},
-		"sites":       views,
-		"nginx":       ngx,
-		"cluster":     cluster,
-		"keepalive":   ka,        // 自动保号（从节点为 null）
-		"export_key":  exportKey, // 一键导出的导出密码（从节点为空）
-		"image_cache": m.imgs.view(),
-		"role":        "admin",
-		"viewers":     append([]string{}, m.cfg.ViewerPasswords...),
-		"ip_pref":     m.cfg.IPPref,
-		"universal":   m.cfg.Universal,
-		"uptime":      int64(time.Since(m.started).Seconds()),
-		"version":     appVersion(),
+		"sites":         views,
+		"nginx":         ngx,
+		"cluster":       cluster,
+		"keepalive":     ka,        // 自动保号（从节点为 null）
+		"export_key":    exportKey, // 一键导出的导出密码（从节点为空）
+		"image_cache":   m.imgs.view(),
+		"role":          "admin",
+		"viewers":       append([]string{}, m.cfg.ViewerPasswords...),
+		"ip_pref":       m.cfg.IPPref,
+		"universal":     m.cfg.Universal,
+		"site_requests": m.requestList(false),
+		"uptime":        int64(time.Since(m.started).Seconds()),
+		"version":       appVersion(),
 	}
 	if snap != nil {
 		out["cluster_stats_nodes"] = snap.nodes // 上报过统计的从节点及最后上报时间
