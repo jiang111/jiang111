@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -134,5 +135,101 @@ func TestDashboardMergesNodes(t *testing.T) {
 	}
 	if len(v.Nodes) != 1 || v.Nodes[0].Name != "isif" || !v.Nodes[0].Online || v.Nodes[0].PlaysToday != 2 {
 		t.Fatalf("nodes: %+v", v.Nodes)
+	}
+}
+
+// 大屏 v2：正在播放、线路健康、对比、站点颜色、节点详情。
+func TestDashboardV2Fields(t *testing.T) {
+	cfg := &Config{Sites: []*Site{
+		{ID: "s1", Name: "A服", Enabled: true, Upstream: "https://a.example.net", Backups: []string{"https://a2.example.net"}, Mode: "path", Path: "a"},
+	}}
+	m, srv, admin := newAdmin(t, cfg)
+	adminDo(t, srv, admin, "PUT", "/api/viewers", `{"passwords":["view123"]}`, csrfHeader, "1")
+	viewer := adminLogin(t, srv.URL, "view123")
+	m.mu.Lock()
+	m.reload() // 启动站点，才有 stats 和线路
+	m.mu.Unlock()
+	// 两个 IP 在播，一个只连接
+	st := m.stats["s1"]
+	st.begin("1.1.1.1")
+	st.begin("2.2.2.2")
+	st.begin("3.3.3.3")
+	st.startPlay("1.1.1.1|100")
+	st.reportPlay("2.2.2.2|101", false)
+	// 昨天同时段 2 次、今天 1 次；前 7 天 10 次
+	now := time.Now()
+	m.daily.now = func() time.Time { return now.AddDate(0, 0, -1) }
+	m.daily.play("s1", "5.5.5.5", "1", "CN", "SenPlayer/6")
+	m.daily.play("s1", "5.5.5.5", "2", "CN", "SenPlayer/6")
+	m.daily.now = func() time.Time { return now.AddDate(0, 0, -9) }
+	for i := 0; i < 10; i++ {
+		m.daily.play("s1", "6.6.6.6", strconv.Itoa(i), "CN", "SenPlayer/6")
+	}
+	m.daily.now = func() time.Time { return now }
+	m.daily.play("s1", "7.7.7.7", "x", "JP", "Infuse/7")
+
+	var v dashboardView
+	_, out := adminDo(t, srv, admin, "GET", "/api/dashboard", "")
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatal(err)
+	}
+	if v.Playing.Streams != 2 || len(v.Playing.Sites) != 1 || v.Playing.Sites[0].Streams != 2 || v.Playing.Sites[0].IPs != 2 {
+		t.Fatalf("playing: %+v", v.Playing)
+	}
+	if len(v.Playing.Countries) != 1 || v.Playing.Countries[0].Code != "??" || v.Playing.Countries[0].Plays != 2 {
+		t.Fatalf("playing countries: %+v", v.Playing.Countries)
+	}
+	if len(v.Lines) != 1 || v.Lines[0].ID != "s1" || len(v.Lines[0].Lines) != 2 || v.Lines[0].Active != "主线路" || strings.Contains(out, "a2.example.net") {
+		t.Fatalf("lines: %+v / %s", v.Lines, out)
+	}
+	if v.Compare.Yesterday != 2 || v.Compare.TodayPct == nil || *v.Compare.TodayPct != -50 {
+		t.Fatalf("compare today: %+v", v.Compare)
+	}
+	if v.Compare.PrevWeek != 10 || v.Compare.WeekPct == nil || *v.Compare.WeekPct != -70 {
+		t.Fatalf("compare week: %+v", v.Compare)
+	}
+	if len(v.Sites) != 1 || v.Sites[0].Color < 0 || v.Sites[0].Color > 7 || v.Sites[0].Color != siteColor("s1") || v.SitesToday[0].Color != v.Sites[0].Color {
+		t.Fatalf("sites/color: %+v %+v", v.Sites, v.SitesToday)
+	}
+	// 只读账号：同样有线路（无 URL）和在播
+	_, vout := adminDo(t, srv, viewer, "GET", "/api/dashboard", "")
+	json.Unmarshal([]byte(vout), &v)
+	if len(v.Lines) != 1 || v.Playing.Streams != 2 || strings.Contains(vout, "example.net") {
+		t.Fatalf("viewer v2: %s", vout)
+	}
+}
+
+func TestDashboardComparePctNil(t *testing.T) {
+	_, srv, admin := newAdmin(t, &Config{Sites: []*Site{{ID: "s1", Name: "A", Enabled: true, Upstream: "https://a.example.net", Mode: "path", Path: "a"}}})
+	var v dashboardView
+	_, out := adminDo(t, srv, admin, "GET", "/api/dashboard", "")
+	json.Unmarshal([]byte(out), &v)
+	if v.Compare.TodayPct != nil || v.Compare.WeekPct != nil {
+		t.Fatalf("no baseline → pct nil: %+v", v.Compare)
+	}
+}
+
+func TestDashboardNodeDetails(t *testing.T) {
+	master, _, do, id, _ := clusterMaster(t)
+	master.mu.Lock()
+	master.cfg.Cluster.Weights = map[string]float64{"isif": 2}
+	master.mu.Unlock()
+	tok := master.cfg.Cluster.Token
+	rep := map[string]any{"name": "isif", "sites": map[string]StatsView{id: {}}, "traffic": trafficInfo{Month: time.Now().Format("2006-01"), Bytes: 12345}}
+	body, _ := json.Marshal(rep)
+	if code, out := do("POST", "/api/cluster/report", string(body), "Authorization", "Bearer "+tok); code != 200 {
+		t.Fatal(out)
+	}
+	var v dashboardView
+	_, out := do("GET", "/api/dashboard", "")
+	json.Unmarshal([]byte(out), &v)
+	var n *dashNode
+	for i := range v.Nodes {
+		if v.Nodes[i].Name == "isif" {
+			n = &v.Nodes[i]
+		}
+	}
+	if n == nil || !n.Online || n.MonthBytes != 12345 || n.Weight != 2 || n.LastReport == 0 {
+		t.Fatalf("node details: %+v", v.Nodes)
 	}
 }
