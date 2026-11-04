@@ -30,6 +30,7 @@ type nodeReport struct {
 	Sites   map[string]StatsView          // 站点 ID → 统计；收到后整体替换，不再修改
 	Traffic *trafficInfo                  // 节点本月反代流量（流量均衡用；旧版本节点没有）
 	Daily   map[string]map[string]DayStat // 最近 7 天的每日统计（旧版本节点没有）
+	Lines   map[string][]lineView         // 各站点线路状态与选路（本机探测，不含地址；旧版本节点没有）
 }
 
 // statsBase 是主节点「清零统计」时记下的某节点累计值，汇总时显示 上报值 - 基准。
@@ -92,6 +93,7 @@ func (c *Cluster) serveReport(w http.ResponseWriter, r *http.Request) {
 		Traffic *trafficInfo                  `json:"traffic"`
 		Logs    []LogEntry                    `json:"logs"`
 		Daily   map[string]map[string]DayStat `json:"daily"`
+		Lines   map[string][]lineView         `json:"lines"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -133,7 +135,16 @@ func (c *Cluster) serveReport(w http.ResponseWriter, r *http.Request) {
 	if len(body.Daily) > 31 {
 		body.Daily = nil
 	}
-	c.reports[name] = &nodeReport{Time: time.Now().Unix(), Sites: body.Sites, Traffic: body.Traffic, Daily: body.Daily}
+	for id, ls := range body.Lines { // 只留本机存在的站点，地址一律不存
+		if _, ok := sites[id]; !ok || len(ls) > 9 {
+			delete(body.Lines, id)
+			continue
+		}
+		for i := range ls {
+			ls[i].URL, ls[i].Err = "", ""
+		}
+	}
+	c.reports[name] = &nodeReport{Time: time.Now().Unix(), Sites: body.Sites, Traffic: body.Traffic, Daily: body.Daily, Lines: body.Lines}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -337,7 +348,7 @@ func (c *Cluster) report() error {
 	var tr trafficInfo
 	tr.Month, tr.Bytes = m.traffic.get(time.Now())
 	logs, seq := m.logs.since(c.logSeq, maxReportLogs)
-	data, err := json.Marshal(map[string]any{"name": name, "sites": sites, "traffic": tr, "logs": logs, "daily": m.daily.export(7)})
+	data, err := json.Marshal(map[string]any{"name": name, "sites": sites, "traffic": tr, "logs": logs, "daily": m.daily.export(7), "lines": m.lineReport()})
 	if err != nil {
 		return err
 	}

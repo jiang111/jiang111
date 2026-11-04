@@ -179,7 +179,7 @@ func TestDashboardV2Fields(t *testing.T) {
 	if len(v.Playing.Countries) != 1 || v.Playing.Countries[0].Code != "??" || v.Playing.Countries[0].Plays != 2 {
 		t.Fatalf("playing countries: %+v", v.Playing.Countries)
 	}
-	if len(v.Lines) != 1 || v.Lines[0].ID != "s1" || len(v.Lines[0].Lines) != 2 || v.Lines[0].Active != "主线路" || strings.Contains(out, "a2.example.net") {
+	if len(v.Lines) != 1 || v.Lines[0].ID != "s1" || len(v.Lines[0].Nodes) != 1 || len(v.Lines[0].Nodes[0].Lines) != 2 || v.Lines[0].Nodes[0].Active != "主线路" || strings.Contains(out, "a2.example.net") {
 		t.Fatalf("lines: %+v / %s", v.Lines, out)
 	}
 	if v.Compare.Yesterday != 2 || v.Compare.TodayPct == nil || *v.Compare.TodayPct != -50 {
@@ -231,5 +231,46 @@ func TestDashboardNodeDetails(t *testing.T) {
 	}
 	if n == nil || !n.Online || n.MonthBytes != 12345 || n.Weight != 2 || n.LastReport == 0 {
 		t.Fatalf("node details: %+v", v.Nodes)
+	}
+}
+
+// 线路健康要带各从节点各自的选路（从节点随 10 秒上报带上）；只做控制的主节点本机不列。
+func TestDashboardLinesFromNodes(t *testing.T) {
+	master, _, do, id, _ := clusterMaster(t)
+	tok := master.cfg.Cluster.Token
+	rep := map[string]any{"name": "isif", "sites": map[string]StatsView{id: {}},
+		"lines": map[string][]lineView{id: {{URL: "https://secret.example.net", Name: "主线路", Down: true}, {Name: "备用线路 1", Active: true, Ms: 80}}}}
+	body, _ := json.Marshal(rep)
+	if code, out := do("POST", "/api/cluster/report", string(body), "Authorization", "Bearer "+tok); code != 200 {
+		t.Fatal(out)
+	}
+	var v dashboardView
+	_, out := do("GET", "/api/dashboard", "")
+	json.Unmarshal([]byte(out), &v)
+	if len(v.Lines) != 1 || len(v.Lines[0].Nodes) != 1 || v.Lines[0].Nodes[0].Node != "isif" || v.Lines[0].Nodes[0].Active != "备用线路 1" || v.Lines[0].Nodes[0].Ms != 80 || len(v.Lines[0].Nodes[0].Lines) != 2 {
+		t.Fatalf("lines from nodes: %+v", v.Lines)
+	}
+	if strings.Contains(out, "secret.example.net") {
+		t.Fatal("line URL must not leak to dashboard")
+	}
+	// 主节点自己也接流量时本机也列出来
+	master.mu.Lock()
+	master.cfg.Cluster.AdvertiseAddr = "203.0.113.9"
+	master.mu.Unlock()
+	_, out = do("GET", "/api/dashboard", "")
+	json.Unmarshal([]byte(out), &v)
+	if len(v.Lines[0].Nodes) != 2 || v.Lines[0].Nodes[0].Node != "fx" {
+		t.Fatalf("with self: %+v", v.Lines[0].Nodes)
+	}
+}
+
+func TestLineReportPayload(t *testing.T) {
+	m, _, _ := newAdmin(t, &Config{Sites: []*Site{{ID: "s1", Name: "A", Enabled: true, Upstream: "https://a.example.net", Backups: []string{"https://b.example.net"}, Mode: "path", Path: "a"}}})
+	m.mu.Lock()
+	m.reload()
+	m.mu.Unlock()
+	lr := m.lineReport()
+	if len(lr["s1"]) != 2 || lr["s1"][0].URL != "" || lr["s1"][0].Name != "主线路" {
+		t.Fatalf("lineReport: %+v", lr)
 	}
 }

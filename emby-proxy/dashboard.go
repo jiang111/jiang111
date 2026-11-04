@@ -85,15 +85,33 @@ type dashPlayingSite struct {
 	Streams int64  `json:"streams"`
 	IPs     int    `json:"ips"`
 }
+
+// dashLines：一个站点在各台服务器上的选路。单机 / 接流量的主节点含本机；只做控制的主节点只列从节点（本机的探测结果没有参考价值）。
 type dashLines struct {
-	ID     string     `json:"id"`
-	Name   string     `json:"name"`
-	Color  int        `json:"color"`
+	ID    string          `json:"id"`
+	Name  string          `json:"name"`
+	Color int             `json:"color"`
+	Nodes []dashNodeLines `json:"nodes"`
+}
+type dashNodeLines struct {
+	Node   string     `json:"node"`
 	Active string     `json:"active"` // 正在用的线路名
 	Ms     int        `json:"ms"`
 	Down   bool       `json:"down"`
 	Lines  []dashLine `json:"lines"`
 }
+
+func toNodeLines(node string, lv []lineView) dashNodeLines {
+	nl := dashNodeLines{Node: node}
+	for _, l := range lv {
+		nl.Lines = append(nl.Lines, dashLine{Name: l.Name, Ms: l.Ms, Down: l.Down, Active: l.Active, Checked: l.Checked})
+		if l.Active {
+			nl.Active, nl.Ms, nl.Down = l.Name, l.Ms, l.Down
+		}
+	}
+	return nl
+}
+
 type dashLine struct {
 	Name    string `json:"name"`
 	Ms      int    `json:"ms"`
@@ -205,14 +223,18 @@ func (a *Admin) dashboardAPI(w http.ResponseWriter, r *http.Request) {
 		names[s.ID] = s.Name
 		color := siteColor(s.ID)
 		v.Sites = append(v.Sites, dashSiteRef{ID: s.ID, Name: s.Name, Color: color})
-		if lv, _ := m.lineViews(s.ID); len(lv) > 0 {
-			dl := dashLines{ID: s.ID, Name: s.Name, Color: color}
-			for _, l := range lv {
-				dl.Lines = append(dl.Lines, dashLine{Name: l.Name, Ms: l.Ms, Down: l.Down, Active: l.Active, Checked: l.Checked})
-				if l.Active {
-					dl.Active, dl.Ms, dl.Down = l.Name, l.Ms, l.Down
+		dl := dashLines{ID: s.ID, Name: s.Name, Color: color, Nodes: []dashNodeLines{}}
+		if lv, _ := m.lineViews(s.ID); len(lv) > 0 && (!master || withSelf) {
+			dl.Nodes = append(dl.Nodes, toNodeLines(self, lv))
+		}
+		if snap != nil {
+			for _, n := range snap.nodes {
+				if rep := snap.reports[n.Name]; rep != nil && len(rep.Lines[s.ID]) > 0 {
+					dl.Nodes = append(dl.Nodes, toNodeLines(n.Name, rep.Lines[s.ID]))
 				}
 			}
+		}
+		if len(dl.Nodes) > 0 {
 			v.Lines = append(v.Lines, dl)
 		}
 		st := m.stats[s.ID]
