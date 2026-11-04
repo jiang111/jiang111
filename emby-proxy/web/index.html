@@ -285,7 +285,8 @@ tr.fresh td{animation:fresh 1.8s ease-out}
 .icongrid button.on{outline:2px solid var(--teal)}
 .chart{width:100%;height:auto;display:block}.chart .ln{fill:none;stroke:var(--teal);stroke-width:2.2}.chart .ar{fill:url(#gStat);opacity:.35}
 .chart text{font-size:10px;fill:var(--muted)}.chart .gd{stroke:var(--chip);stroke-width:1}.chart circle{fill:var(--teal)}
-.heat{display:grid;grid-template-columns:44px repeat(24,1fr);gap:3px;font-size:10px;color:var(--muted);align-items:center}
+.heat{display:grid;grid-template-columns:64px repeat(24,1fr);gap:3px;font-size:10px;color:var(--muted);align-items:center}
+.heatleg{display:flex;align-items:center;gap:4px;justify-content:flex-end;margin-top:6px;font-size:12px;color:var(--muted)}.heatleg i{width:14px;height:14px;border-radius:3px;background:var(--teal);display:inline-block}
 .heat i{aspect-ratio:1;border-radius:3px;background:var(--teal);display:block}.heat .z{background:var(--chip)}
 .bars{display:flex;flex-direction:column;gap:8px}.bars .b{display:grid;grid-template-columns:120px 1fr 70px;gap:10px;align-items:center;font-size:13px}
 .bars .b span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bars i{display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--teal),var(--green));min-width:2px}
@@ -382,6 +383,7 @@ pre.out{white-space:pre-wrap;word-break:break-all;background:var(--chip);border-
   .card,.tot,.panel,.tw,.modal,.empty{box-shadow:0 0 0 1px var(--line)}
 }
 </style>
+<script src="/charts.js"></script>
 </head>
 <body>
 <div id="app"></div>
@@ -1479,37 +1481,11 @@ function renderHelp() {
 
 // ---- 统计 ----
 let statDays = 7;
-function lineChart(days, vals) {
-  const W = 720, H = 200, pl = 34, pr = 10, pt = 14, pb = 26, max = Math.max(1, ...vals);
-  const x = i => pl + (days.length < 2 ? 0 : i * (W - pl - pr) / (days.length - 1)), y = v => pt + (H - pt - pb) * (1 - v / max);
-  const pts = vals.map((v, i) => [x(i), y(v)]);
-  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-  const step = Math.ceil(days.length / 8);
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="每日播放次数"><defs><linearGradient id="gStat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--teal)"/><stop offset="1" style="stop-color:var(--teal);stop-opacity:0"/></linearGradient></defs>
-    ${[0, .5, 1].map(f => `<line class="gd" x1="${pl}" x2="${W - pr}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="${pl - 6}" y="${y(max * f) + 3}" text-anchor="end">${Math.round(max * f)}</text>`).join('')}
-    <path class="ar" d="${d} L${x(vals.length - 1)} ${H - pb} L${pl} ${H - pb} Z"/><path class="ln" d="${d}"/>
-    ${pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="3"><title>${days[i]}：${vals[i]} 次播放</title></circle>`).join('')}
-    ${days.map((dd, i) => i % step === 0 || i === days.length - 1 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === days.length - 1 ? 'end' : i === 0 ? 'start' : 'middle'}">${dd.slice(5)}</text>` : '').join('')}</svg>`;
-}
-// 近 7 天 × 24 小时的开始播放次数，颜色越深越多
-function heatMap(d) {
-  const days = d.days.slice(-7), max = Math.max(1, ...days.flatMap(x => hoursOf(d, x)));
-  return `<div class="heat"><span></span>${[...Array(24)].map((_, h) => `<span style="text-align:center">${h % 3 ? '' : h}</span>`).join('')}
-    ${days.map(x => `<span>${x.slice(5)}</span>` + hoursOf(d, x).map((v, h) => `<i class="${v ? '' : 'z'}" style="${v ? `opacity:${(.18 + .82 * v / max).toFixed(2)}` : ''}" title="${x} ${h}:00 开始播放 ${v} 次"></i>`).join('')).join('')}</div>`;
-}
-function hoursOf(d, day) {
-  const out = new Array(24).fill(0);
-  Object.values(d.data[day] || {}).forEach(v => (v.hours || []).forEach((n, h) => out[h] += n));
-  return out;
-}
-function barList(rows, fmt) {
-  const max = Math.max(1, ...rows.map(r => r.v));
-  return rows.length ? `<div class="bars">${rows.map(r => `<div class="b"><span title="${esc(r.name)}">${esc(r.name)}</span><span><i style="width:${(r.v / max * 100).toFixed(1)}%"></i></span><span>${fmt(r.v)}</span></div>`).join('')}</div>` : '<div class="kv">还没有数据</div>';
-}
 async function renderStats() {
   if (!$('#statBox')) {
     $('#main').innerHTML = `<div class="seg" style="max-width:260px;margin-bottom:16px"><label><input type="radio" name="sd" value="7">近 7 天</label><label><input type="radio" name="sd" value="30">近 30 天</label></div><div id="statBox"></div>`;
     document.querySelectorAll('input[name=sd]').forEach(r => { r.checked = +r.value === statDays; r.onchange = () => { statDays = +r.value; renderStats(); }; });
+    $('#pacts').innerHTML = '<a class="btn" href="/dashboard" target="_blank" rel="noopener">打开大屏</a>';
   }
   let d;
   try { d = await api('GET', '/api/stats?days=' + statDays); } catch (e) { $('#statBox').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
@@ -1518,12 +1494,15 @@ async function renderStats() {
   const per = k => d.sites.map(st => ({name: st.name, v: d.days.reduce((a, x) => a + ((d.data[x] || {})[st.id] || {})[k] || 0, 0)})).filter(r => r.v).sort((a, b) => b.v - a.v);
   const todayRows = d.sites.map(st => ({name: st.name, v: ((d.data[today] || {})[st.id] || {}).plays || 0})).filter(r => r.v).sort((a, b) => b.v - a.v);
   const tot = k => d.days.reduce((a, x) => a + sum(x, k), 0);
+  const heatDays = d.days.slice(-7);
+  const heatRows = heatDays.map(x => { const out = new Array(24).fill(0); Object.values(d.data[x] || {}).forEach(v => (v.hours || []).forEach((n, h) => out[h] += n)); return out; });
+  const heatTot = d.sites.map(st => ({name: st.name, v: heatDays.reduce((a, x) => a + (((d.data[x] || {})[st.id] || {}).plays || 0), 0)})).filter(r => r.v).sort((a, b) => b.v - a.v);
   $('#statBox').innerHTML = `<div class="totals" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
       <div class="tot"><div class="eb">今天播放</div><b>${sum(today, 'plays')}</b><div class="cap">${sum(today, 'ips')} 个 IP · ${fmtBytes(sum(today, 'bytes'))}</div></div>
       <div class="tot"><div class="eb">${statDays} 天播放</div><b>${tot('plays')}</b><div class="cap">同一 IP 同一部 30 分钟内只算一次</div></div>
       <div class="tot"><div class="eb">${statDays} 天流量</div><b>${fmtBytes(tot('bytes'))}</b><div class="cap">日均 ${fmtBytes(tot('bytes') / statDays)}</div></div></div>
     <div class="panel" style="max-width:none"><h3>每日播放</h3>${lineChart(d.days, plays)}</div>
-    <div class="panel" style="max-width:none"><h3>什么时候看得多（近 7 天）</h3>${heatMap(d)}</div>
+    <div class="panel" style="max-width:none"><h3>什么时候看得多（近 7 天）</h3>${heatMap(heatDays, heatRows, heatTot)}</div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
       <div class="panel" style="max-width:none;margin:0"><h3>今天各站点播放</h3>${barList(todayRows, v => v + ' 次')}</div>
       <div class="panel" style="max-width:none;margin:0"><h3>${statDays} 天各站点流量</h3>${barList(per('bytes'), fmtBytes)}</div></div>

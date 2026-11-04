@@ -17,6 +17,9 @@ const version = "1.0.0"
 //go:embed web/index.html
 var indexHTML []byte
 
+//go:embed web/charts.js
+var chartsJS []byte
+
 func main() {
 	cfgPath := flag.String("config", envOr("CONFIG", "data/config.json"), "配置文件路径")
 	flag.Parse()

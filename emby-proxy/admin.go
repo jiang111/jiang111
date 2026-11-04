@@ -59,6 +59,11 @@ func (a *Admin) Handler() http.Handler {
 	mux.HandleFunc("POST /api/sites/{id}/clear-stats", a.auth(a.clearStats))
 	mux.HandleFunc("POST /api/test", a.auth(a.test))
 	mux.HandleFunc("GET /icons.json", serveIcons)
+	mux.HandleFunc("GET /charts.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(chartsJS)
+	})
 	mux.HandleFunc("PUT /api/universal", a.auth(a.nodeReadOnly(a.saveUniversal)))
 	mux.HandleFunc("PUT /api/notify", a.auth(a.nodeReadOnly(a.saveNotify)))
 	mux.HandleFunc("POST /api/notify/test", a.auth(a.nodeReadOnly(a.testNotify)))

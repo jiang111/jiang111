@@ -88,3 +88,11 @@ func TestDashboardTopN(t *testing.T) {
 		t.Fatalf("topCounts = %+v", rows)
 	}
 }
+
+func TestChartsJS(t *testing.T) {
+	_, srv, _ := newAdmin(t, &Config{})
+	code, out := adminDo(t, srv, nil, "GET", "/charts.js", "")
+	if code != 200 || !strings.Contains(out, "function heatMap") || !strings.Contains(out, "function lineChart") || !strings.Contains(out, "function barList") {
+		t.Fatalf("charts.js: %d", code)
+	}
+}
