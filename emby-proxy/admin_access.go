@@ -59,7 +59,9 @@ func (a *Admin) saveAccess(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "保存失败: "+err.Error())
 		return
 	}
-	go m.geoTick(time.Now())
+	if len(c.Countries) > 0 && c.Mode != "off" { // 站点带来的需求由 geoLoop 每分钟自己处理，这里只在填了国家时立刻下载
+		go m.geoTick(time.Now())
+	}
 	writeJSON(w, 200, map[string]any{"ok": true, "config": c})
 }
 
