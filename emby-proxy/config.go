@@ -80,6 +80,8 @@ type Config struct {
 	ViewerPasswords []string `json:"viewer_passwords,omitempty"`
 	// 通用反代地址（见 universal.go），同步给从节点
 	Universal *UniversalConfig `json:"universal,omitempty"`
+	// 只读账号提交的站点申请（见 request.go）。只在本机，不同步、不导出
+	SiteRequests []*SiteRequest `json:"site_requests,omitempty"`
 }
 
 func randHex(n int) string {

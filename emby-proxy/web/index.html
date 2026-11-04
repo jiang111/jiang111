@@ -64,6 +64,7 @@ header.stuck{box-shadow:0 .5px 0 var(--line)}
 nav{position:relative;display:flex;gap:2px;background:var(--chip);padding:2px;border-radius:10px;overflow-x:auto;scrollbar-width:none}
 nav::-webkit-scrollbar{display:none}
 nav .thumb{position:absolute;left:0;top:2px;bottom:2px;width:0;border-radius:8px;background:var(--seg);box-shadow:var(--seg-sh);pointer-events:none;transition:transform .5s var(--ease),width .5s var(--ease)}
+nav .badge{display:inline-block;min-width:16px;height:16px;line-height:16px;border-radius:8px;background:var(--danger);color:#fff;font-size:11px;padding:0 4px;margin-left:5px;vertical-align:1px}
 nav button{position:relative;z-index:1;display:inline-grid;justify-items:center;background:none;border:0;color:var(--text);padding:6px 15px;border-radius:8px;cursor:pointer;font:500 13px/1.3 var(--font);letter-spacing:-.01em;white-space:nowrap;transition:opacity .2s}
 nav button:after{content:attr(data-l);font-weight:600;height:0;visibility:hidden;overflow:hidden}/* 按粗体占宽，选中变粗时不挤动相邻标签 */
 nav button.on{font-weight:600}
@@ -285,7 +286,8 @@ tr.fresh td{animation:fresh 1.8s ease-out}
 .icongrid button.on{outline:2px solid var(--teal)}
 .chart{width:100%;height:auto;display:block}.chart .ln{fill:none;stroke:var(--teal);stroke-width:2.2}.chart .ar{fill:url(#gStat);opacity:.35}
 .chart text{font-size:10px;fill:var(--muted)}.chart .gd{stroke:var(--chip);stroke-width:1}.chart circle{fill:var(--teal)}
-.heat{display:grid;grid-template-columns:44px repeat(24,1fr);gap:3px;font-size:10px;color:var(--muted);align-items:center}
+.heat{display:grid;grid-template-columns:64px repeat(24,1fr);gap:3px;font-size:10px;color:var(--muted);align-items:center}
+.heatleg{display:flex;align-items:center;gap:4px;justify-content:flex-end;margin-top:6px;font-size:12px;color:var(--muted)}.heatleg i{width:14px;height:14px;border-radius:3px;background:var(--teal);display:inline-block}
 .heat i{aspect-ratio:1;border-radius:3px;background:var(--teal);display:block}.heat .z{background:var(--chip)}
 .bars{display:flex;flex-direction:column;gap:8px}.bars .b{display:grid;grid-template-columns:120px 1fr 70px;gap:10px;align-items:center;font-size:13px}
 .bars .b span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bars i{display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--teal),var(--green));min-width:2px}
@@ -382,6 +384,7 @@ pre.out{white-space:pre-wrap;word-break:break-all;background:var(--chip);border-
   .card,.tot,.panel,.tw,.modal,.empty{box-shadow:0 0 0 1px var(--line)}
 }
 </style>
+<script src="/charts.js"></script>
 </head>
 <body>
 <div id="app"></div>
@@ -447,6 +450,19 @@ pre.out{white-space:pre-wrap;word-break:break-all;background:var(--chip);border-
 </div>
 
 <div class="mask" id="expMask"><div class="modal" id="expBox" style="max-width:560px"></div></div>
+
+<div class="mask" id="reqMask">
+  <form class="modal" id="reqForm" autocomplete="off" style="max-width:520px">
+    <div class="grab"></div>
+    <h2>申请站点</h2>
+    <div class="help" style="margin-bottom:10px">填想加的 Emby 地址，管理员审核后添加。</div>
+    <div class="f"><label>名称</label><input type="text" name="name" maxlength="40" placeholder="如：某某服" required></div>
+    <div class="f"><label>Emby 地址</label><input type="text" name="upstream" placeholder="https://emby.example.com:443" required></div>
+    <div class="f"><label>备用线路（可选）</label><div id="reqBackups"><input type="text" placeholder="再填一条，有值会自动多出一行"></div></div>
+    <div class="err" id="reqErr"></div>
+    <div class="acts"><button type="button" class="btn" data-close>取消</button><div class="sp"></div><button type="submit" class="btn pri">提交申请</button></div>
+  </form>
+</div>
 
 <script>
 const $ = (s, el = document) => el.querySelector(s);
@@ -732,6 +748,8 @@ function render() {
   if (isViewer() && tab !== 'stats') tab = 'sites';
   const entering = shownTab !== tab; shownTab = tab;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  const sb = $('nav button[data-t=sites]'), pc = pendingCount();
+  if (sb) sb.innerHTML = '站点' + (pc ? `<span class="badge">${pc}</span>` : '');
   if ($('nav button[data-t=keepalive]')) $('nav button[data-t=keepalive]').style.display = isNode() ? 'none' : '';
   moveThumb();
   $('#uptime').textContent = `v${S.version} · 已运行 ${fmtUptime(S.uptime)}`;
@@ -779,9 +797,10 @@ function renderSites(entering) {
     <div class="tot"><div class="eb">累计流量</div><b>${num('t.b', tot.b, 'b')}</b><div class="cap">${tot.r} 次请求${tot.x ? ` · 节点间转发 ${fmtBytes(tot.x)}` : ''}</div></div>
   </div>
   ${isNode() ? `<div class="notice">这台服务器是<b>从节点</b>，站点和设置由主节点 <code>${esc(S.cluster.master_url)}</code> 同步，只能查看。本页只显示本机数据，全部节点的汇总看主节点。${syncLine()}</div>`
-    : ''}`;
+    : requestsHTML()}`;
   const search = sites.length > 4 ? `<input type="search" id="siteQ" data-keep placeholder="搜索站点" value="${esc(siteQ)}" style="max-width:200px">` : '';
-  morph($('#pacts'), search + (isRO() ? '' : '<button class="btn" id="btnExport">导出账号</button><button class="btn pri" id="btnAdd">＋ 添加站点</button>'));
+  morph($('#pacts'), search + (isNode() ? '' : '<button class="btn" id="btnReq">申请站点</button>') + (isRO() ? '' : '<button class="btn" id="btnExport">导出账号</button><button class="btn pri" id="btnAdd">＋ 添加站点</button>'));
+  if ($('#btnReq')) $('#btnReq').onclick = openReq;
   if ($('#siteQ')) $('#siteQ').oninput = e => { siteQ = e.target.value; renderSites(); };
   const q = siteQ.trim().toLowerCase();
   const shown = !q || sites.length <= 4 ? sites : sites.filter(s => [s.name, s.path, s.host, s.remark, s.upstream, String(s.port || '')].some(v => (v || '').toLowerCase().includes(q)));
@@ -820,6 +839,7 @@ function renderSites(entering) {
   tweenNums($('.wrap'), entering);
   if ($('#btnAdd')) $('#btnAdd').onclick = () => openForm(null);
   if ($('[data-add]')) $('[data-add]').onclick = () => openForm(null);
+  bindRequests();
   if ($('#btnExport')) $('#btnExport').onclick = () => { renderExport(); openMask('#expMask'); };
   $('#main').querySelectorAll('[data-act]').forEach(el => el.onclick = e => siteAction(el, e));
   bindDrag();
@@ -1477,39 +1497,77 @@ function renderHelp() {
 }
 
 
+// ---- 站点申请 ----
+function openReq() {
+  const f = $('#reqForm'); f.reset();
+  $('#reqErr').textContent = '';
+  $('#reqBackups').innerHTML = '<input type="text" placeholder="再填一条，有值会自动多出一行">';
+  openMask('#reqMask');
+}
+$('#reqBackups').addEventListener('input', () => {
+  const box = $('#reqBackups'), ins = [...box.querySelectorAll('input')];
+  if (ins[ins.length - 1].value.trim() && ins.length < 8) box.insertAdjacentHTML('beforeend', '<input type="text" placeholder="再填一条">');
+});
+$('#reqForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, backups = [...$('#reqBackups').querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean);
+  $('#reqErr').textContent = '';
+  let r;
+  try { r = await api('POST', '/api/site-requests', {name: f.name.value, upstream: f.upstream.value, backups}); }
+  catch (err) { $('#reqErr').textContent = err.message; return; }
+  closeMask('#reqMask');
+  if (r.exists) toast(`该线路已有站点「${r.site}」，不用重复申请`);
+  else if (r.replaced) toast(`同线路已有申请「${r.name}」，已换成你这次提交的`);
+  else toast('已提交，等管理员审核');
+  S = await api('GET', '/api/state'); render();
+};
+$('#reqMask [data-close]').onclick = () => closeMask('#reqMask');
+
+const statusTxt = {pending: '待审核', approved: '已通过', rejected: '已拒绝'}, statusCls = {pending: 'w', approved: 'g', rejected: ''};
+let reqOpen = null; // null = 有待审核就展开；true/false = 用户手动开合过
+const pendingCount = () => (S.site_requests || []).filter(q => q.status === 'pending').length;
+// 同步生成，直接拼进 renderSites 的 html，随 3 秒轮询一起 morph
+function requestsHTML() {
+  const list = S.site_requests || [];
+  if (!list.length) return '';
+  const pending = pendingCount();
+  return `<details id="reqPanel" ${(reqOpen ?? pending > 0) ? 'open' : ''}>
+    <summary>站点申请 <span class="kv" style="font-weight:400">${pending ? pending + ' 条待审核' : list.length + ' 条'}</span></summary>
+    ${list.map(q => `<div class="row" data-req="${esc(q.id)}" style="padding:8px 0;border-top:1px solid var(--line);align-items:flex-start;gap:12px">
+      <div style="flex:1;min-width:0"><b>${esc(q.name)}</b> <span class="chip ${statusCls[q.status]}">${statusTxt[q.status]}</span>
+        ${q.upstream ? `<div class="kv mono" style="word-break:break-all">${esc(q.upstream)}${(q.backups || []).map(b => '<br>' + esc(b)).join('')}</div>` : ''}
+        <div class="kv">${fmtAgo(q.created)}${q.ip ? ' · ' + esc(q.ip) : ''}${q.ua ? ' · ' + esc(q.ua.slice(0, 60)) : ''}${q.reason ? ' · 原因：' + esc(q.reason) : ''}</div></div>
+      ${isRO() ? '' : q.status === 'pending'
+        ? `<button class="btn sm pri" data-rq="approve">通过</button><button class="btn sm" data-rq="reject">拒绝</button>`
+        : `<button class="btn sm dan" data-rq="del">删除</button>`}</div>`).join('')}</details>`;
+}
+function bindRequests() {
+  const p = $('#reqPanel'); if (!p) return;
+  // 只记用户自己的开合；morph 改 open 属性也会触发 toggle，不能在那里记
+  p.querySelector('summary').onclick = () => { reqOpen = !p.open; };
+  p.querySelectorAll('[data-rq]').forEach(b => b.onclick = async () => {
+    const id = b.closest('[data-req]').dataset.req, act = b.dataset.rq;
+    try {
+      if (act === 'del') { if (!confirm('删除这条申请？')) return; await api('DELETE', '/api/site-requests/' + id); }
+      else if (act === 'reject') { const reason = prompt('拒绝原因（可留空）', ''); if (reason === null) return; await api('PUT', '/api/site-requests/' + id, {action: 'reject', reason}); }
+      else {
+        const r = await api('PUT', '/api/site-requests/' + id, {action: 'approve'});
+        openForm(null);
+        const f = $('#form'); f.name.value = r.name; f.upstream.value = r.upstream; f.backups.value = (r.backups || []).join('\n');
+        toast('已按申请预填，补好端口 / 密钥后保存');
+      }
+    } catch (e) { toast(e.message); }
+    S = await api('GET', '/api/state'); render();
+  });
+}
+
 // ---- 统计 ----
 let statDays = 7;
-function lineChart(days, vals) {
-  const W = 720, H = 200, pl = 34, pr = 10, pt = 14, pb = 26, max = Math.max(1, ...vals);
-  const x = i => pl + (days.length < 2 ? 0 : i * (W - pl - pr) / (days.length - 1)), y = v => pt + (H - pt - pb) * (1 - v / max);
-  const pts = vals.map((v, i) => [x(i), y(v)]);
-  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-  const step = Math.ceil(days.length / 8);
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="每日播放次数"><defs><linearGradient id="gStat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--teal)"/><stop offset="1" style="stop-color:var(--teal);stop-opacity:0"/></linearGradient></defs>
-    ${[0, .5, 1].map(f => `<line class="gd" x1="${pl}" x2="${W - pr}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="${pl - 6}" y="${y(max * f) + 3}" text-anchor="end">${Math.round(max * f)}</text>`).join('')}
-    <path class="ar" d="${d} L${x(vals.length - 1)} ${H - pb} L${pl} ${H - pb} Z"/><path class="ln" d="${d}"/>
-    ${pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="3"><title>${days[i]}：${vals[i]} 次播放</title></circle>`).join('')}
-    ${days.map((dd, i) => i % step === 0 || i === days.length - 1 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === days.length - 1 ? 'end' : i === 0 ? 'start' : 'middle'}">${dd.slice(5)}</text>` : '').join('')}</svg>`;
-}
-// 近 7 天 × 24 小时的开始播放次数，颜色越深越多
-function heatMap(d) {
-  const days = d.days.slice(-7), max = Math.max(1, ...days.flatMap(x => hoursOf(d, x)));
-  return `<div class="heat"><span></span>${[...Array(24)].map((_, h) => `<span style="text-align:center">${h % 3 ? '' : h}</span>`).join('')}
-    ${days.map(x => `<span>${x.slice(5)}</span>` + hoursOf(d, x).map((v, h) => `<i class="${v ? '' : 'z'}" style="${v ? `opacity:${(.18 + .82 * v / max).toFixed(2)}` : ''}" title="${x} ${h}:00 开始播放 ${v} 次"></i>`).join('')).join('')}</div>`;
-}
-function hoursOf(d, day) {
-  const out = new Array(24).fill(0);
-  Object.values(d.data[day] || {}).forEach(v => (v.hours || []).forEach((n, h) => out[h] += n));
-  return out;
-}
-function barList(rows, fmt) {
-  const max = Math.max(1, ...rows.map(r => r.v));
-  return rows.length ? `<div class="bars">${rows.map(r => `<div class="b"><span title="${esc(r.name)}">${esc(r.name)}</span><span><i style="width:${(r.v / max * 100).toFixed(1)}%"></i></span><span>${fmt(r.v)}</span></div>`).join('')}</div>` : '<div class="kv">还没有数据</div>';
-}
 async function renderStats() {
   if (!$('#statBox')) {
     $('#main').innerHTML = `<div class="seg" style="max-width:260px;margin-bottom:16px"><label><input type="radio" name="sd" value="7">近 7 天</label><label><input type="radio" name="sd" value="30">近 30 天</label></div><div id="statBox"></div>`;
     document.querySelectorAll('input[name=sd]').forEach(r => { r.checked = +r.value === statDays; r.onchange = () => { statDays = +r.value; renderStats(); }; });
+    $('#pacts').innerHTML = '<a class="btn" href="/dashboard" target="_blank" rel="noopener">打开大屏</a>';
   }
   let d;
   try { d = await api('GET', '/api/stats?days=' + statDays); } catch (e) { $('#statBox').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
@@ -1518,12 +1576,15 @@ async function renderStats() {
   const per = k => d.sites.map(st => ({name: st.name, v: d.days.reduce((a, x) => a + ((d.data[x] || {})[st.id] || {})[k] || 0, 0)})).filter(r => r.v).sort((a, b) => b.v - a.v);
   const todayRows = d.sites.map(st => ({name: st.name, v: ((d.data[today] || {})[st.id] || {}).plays || 0})).filter(r => r.v).sort((a, b) => b.v - a.v);
   const tot = k => d.days.reduce((a, x) => a + sum(x, k), 0);
+  const heatDays = d.days.slice(-7);
+  const heatRows = heatDays.map(x => { const out = new Array(24).fill(0); Object.values(d.data[x] || {}).forEach(v => (v.hours || []).forEach((n, h) => out[h] += n)); return out; });
+  const heatTot = d.sites.map(st => ({name: st.name, v: heatDays.reduce((a, x) => a + (((d.data[x] || {})[st.id] || {}).plays || 0), 0)})).filter(r => r.v).sort((a, b) => b.v - a.v);
   $('#statBox').innerHTML = `<div class="totals" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
       <div class="tot"><div class="eb">今天播放</div><b>${sum(today, 'plays')}</b><div class="cap">${sum(today, 'ips')} 个 IP · ${fmtBytes(sum(today, 'bytes'))}</div></div>
       <div class="tot"><div class="eb">${statDays} 天播放</div><b>${tot('plays')}</b><div class="cap">同一 IP 同一部 30 分钟内只算一次</div></div>
       <div class="tot"><div class="eb">${statDays} 天流量</div><b>${fmtBytes(tot('bytes'))}</b><div class="cap">日均 ${fmtBytes(tot('bytes') / statDays)}</div></div></div>
     <div class="panel" style="max-width:none"><h3>每日播放</h3>${lineChart(d.days, plays)}</div>
-    <div class="panel" style="max-width:none"><h3>什么时候看得多（近 7 天）</h3>${heatMap(d)}</div>
+    <div class="panel" style="max-width:none"><h3>什么时候看得多（近 7 天）</h3>${heatMap(heatDays, heatRows, heatTot)}</div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
       <div class="panel" style="max-width:none;margin:0"><h3>今天各站点播放</h3>${barList(todayRows, v => v + ' 次')}</div>
       <div class="panel" style="max-width:none;margin:0"><h3>${statDays} 天各站点流量</h3>${barList(per('bytes'), fmtBytes)}</div></div>
@@ -1672,7 +1733,7 @@ async function load() {
 function startTimer() {
   clearInterval(timer);
   timer = setInterval(async () => {
-    if (document.hidden || !S || $('#mask').classList.contains('show') || $('#expMask').classList.contains('show') || acctEdit || Date.now() < quietUntil) return;
+    if (document.hidden || !S || $('#mask').classList.contains('show') || $('#expMask').classList.contains('show') || $('#reqMask').classList.contains('show') || acctEdit || Date.now() < quietUntil) return;
     try {
       if (tab === 'sites') { S = await api('GET', '/api/state'); render(); }
       else if (tab === 'logs' && !logPaused) refreshLogs();

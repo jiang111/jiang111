@@ -179,10 +179,41 @@ func (m *Manager) loadGeoCache() {
 	m.geo.Store(db)
 }
 
-// geoWanted 判断要不要国家数据：访问控制里填了国家。
+// geoWanted 判断要不要国家数据：访问控制里填了国家，或有启用的站点（统计按国家分布）。
 func (m *Manager) geoWanted() bool {
-	a := m.acl.Load()
-	return a != nil && a.cfg.Mode != "off" && len(a.cfg.Countries) > 0
+	if a := m.acl.Load(); a != nil && a.cfg.Mode != "off" && len(a.cfg.Countries) > 0 {
+		return true
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, s := range m.cfg.Sites {
+		if s.Enabled {
+			return true
+		}
+	}
+	return false
+}
+
+// countryName 把两位国家代码变成中文名；不认识的原样返回。
+func countryName(cc string) string {
+	if cc == "" || cc == "??" {
+		return "未知"
+	}
+	if n, ok := countryNames[cc]; ok {
+		return n
+	}
+	return cc
+}
+
+var countryNames = map[string]string{
+	"CN": "中国", "HK": "香港", "TW": "台湾", "MO": "澳门", "JP": "日本", "KR": "韩国", "SG": "新加坡", "US": "美国",
+	"GB": "英国", "DE": "德国", "FR": "法国", "NL": "荷兰", "RU": "俄罗斯", "CA": "加拿大", "AU": "澳大利亚", "NZ": "新西兰",
+	"MY": "马来西亚", "TH": "泰国", "VN": "越南", "ID": "印度尼西亚", "PH": "菲律宾", "IN": "印度", "AE": "阿联酋", "TR": "土耳其",
+	"BR": "巴西", "IT": "意大利", "ES": "西班牙", "SE": "瑞典", "FI": "芬兰", "NO": "挪威", "DK": "丹麦", "PL": "波兰",
+	"UA": "乌克兰", "KZ": "哈萨克斯坦", "MN": "蒙古", "KH": "柬埔寨", "MM": "缅甸", "LA": "老挝", "MX": "墨西哥", "AR": "阿根廷",
+	"CL": "智利", "ZA": "南非", "EG": "埃及", "SA": "沙特阿拉伯", "IL": "以色列", "IR": "伊朗", "PK": "巴基斯坦", "BD": "孟加拉国",
+	"LK": "斯里兰卡", "NP": "尼泊尔", "CH": "瑞士", "AT": "奥地利", "BE": "比利时", "IE": "爱尔兰", "PT": "葡萄牙", "CZ": "捷克",
+	"HU": "匈牙利", "RO": "罗马尼亚", "GR": "希腊", "LU": "卢森堡", "BG": "保加利亚", "RS": "塞尔维亚", "HR": "克罗地亚", "SK": "斯洛伐克",
 }
 
 // geoLoop 需要时下载 / 更新国家数据。

@@ -37,6 +37,12 @@ func (a *Admin) Handler() http.Handler {
 		w.Write(indexHTML)
 	})
 	mux.HandleFunc("POST /api/login", a.login)
+	mux.HandleFunc("GET /dashboard", func(w http.ResponseWriter, r *http.Request) { // 数据大屏（页面不含数据，脚本带登录 Cookie 取 /api/dashboard）
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+		w.Write(dashboardHTML)
+	})
 	mux.HandleFunc("GET /export", a.serveExportPage)  // 一键导出账号页（导出密码在链接里，不用登录）
 	mux.HandleFunc("POST /export/data", a.exportData) // 导出页脚本取数据（校验导出密码）
 	mux.HandleFunc("POST /api/export-key", a.auth(a.nodeReadOnly(a.resetExportKey)))
@@ -48,6 +54,9 @@ func (a *Admin) Handler() http.Handler {
 	mux.HandleFunc("GET /api/state", a.authView(a.state))
 	mux.HandleFunc("GET /api/logs", a.auth(a.logsAPI))
 	mux.HandleFunc("PUT /api/viewers", a.auth(a.saveViewers))
+	mux.HandleFunc("POST /api/site-requests", a.authView(a.nodeReadOnly(a.submitRequest)))
+	mux.HandleFunc("PUT /api/site-requests/{id}", a.auth(a.nodeReadOnly(a.reviewRequest)))
+	mux.HandleFunc("DELETE /api/site-requests/{id}", a.auth(a.nodeReadOnly(a.deleteRequest)))
 	mux.HandleFunc("POST /api/sites", a.auth(a.nodeReadOnly(a.saveSite)))
 	mux.HandleFunc("PUT /api/sites/{id}", a.auth(a.nodeReadOnly(a.saveSite)))
 	mux.HandleFunc("DELETE /api/sites/{id}", a.auth(a.nodeReadOnly(a.deleteSite)))
@@ -56,12 +65,18 @@ func (a *Admin) Handler() http.Handler {
 	mux.HandleFunc("POST /api/sites/{id}/clear-stats", a.auth(a.clearStats))
 	mux.HandleFunc("POST /api/test", a.auth(a.test))
 	mux.HandleFunc("GET /icons.json", serveIcons)
+	mux.HandleFunc("GET /charts.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(chartsJS)
+	})
 	mux.HandleFunc("PUT /api/universal", a.auth(a.nodeReadOnly(a.saveUniversal)))
 	mux.HandleFunc("PUT /api/notify", a.auth(a.nodeReadOnly(a.saveNotify)))
 	mux.HandleFunc("POST /api/notify/test", a.auth(a.nodeReadOnly(a.testNotify)))
 	mux.HandleFunc("GET /api/update", a.auth(a.updateInfo))
 	mux.HandleFunc("POST /api/update", a.auth(a.startUpdate))
 	mux.HandleFunc("GET /api/stats", a.authView(a.statsAPI))
+	mux.HandleFunc("GET /api/dashboard", a.authView(a.dashboardAPI))
 	mux.HandleFunc("PUT /api/sites/order", a.auth(a.nodeReadOnly(a.reorderSites)))
 	mux.HandleFunc("POST /api/lines/probe", a.auth(a.probeAll))
 	mux.HandleFunc("PUT /api/ip-pref", a.auth(a.nodeReadOnly(a.saveIPPref)))
@@ -340,18 +355,19 @@ func (a *Admin) state(w http.ResponseWriter, r *http.Request) {
 			"port_bind": m.cfg.PortBind, "nginx_cert": m.cfg.NginxCert, "nginx_key": m.cfg.NginxKey, "nginx_ipv6": m.cfg.NginxIPv6,
 			"cert": m.certInfo(),
 		},
-		"sites":       views,
-		"nginx":       ngx,
-		"cluster":     cluster,
-		"keepalive":   ka,        // 自动保号（从节点为 null）
-		"export_key":  exportKey, // 一键导出的导出密码（从节点为空）
-		"image_cache": m.imgs.view(),
-		"role":        "admin",
-		"viewers":     append([]string{}, m.cfg.ViewerPasswords...),
-		"ip_pref":     m.cfg.IPPref,
-		"universal":   m.cfg.Universal,
-		"uptime":      int64(time.Since(m.started).Seconds()),
-		"version":     appVersion(),
+		"sites":         views,
+		"nginx":         ngx,
+		"cluster":       cluster,
+		"keepalive":     ka,        // 自动保号（从节点为 null）
+		"export_key":    exportKey, // 一键导出的导出密码（从节点为空）
+		"image_cache":   m.imgs.view(),
+		"role":          "admin",
+		"viewers":       append([]string{}, m.cfg.ViewerPasswords...),
+		"ip_pref":       m.cfg.IPPref,
+		"universal":     m.cfg.Universal,
+		"site_requests": m.requestList(false),
+		"uptime":        int64(time.Since(m.started).Seconds()),
+		"version":       appVersion(),
 	}
 	if snap != nil {
 		out["cluster_stats_nodes"] = snap.nodes // 上报过统计的从节点及最后上报时间

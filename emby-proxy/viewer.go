@@ -174,11 +174,12 @@ func (a *Admin) viewerState(w http.ResponseWriter) {
 		views = append(views, v)
 	}
 	writeJSON(w, 200, map[string]any{
-		"role":     "viewer",
-		"settings": map[string]any{"listen": m.cfg.Listen, "entry_url": m.cfg.EntryURL, "public_host": m.cfg.PublicHost},
-		"sites":    views,
-		"cluster":  map[string]any{"role": cluster.Role, "self_name": cluster.SelfName},
-		"uptime":   int64(time.Since(m.started).Seconds()),
-		"version":  appVersion(),
+		"role":          "viewer",
+		"settings":      map[string]any{"listen": m.cfg.Listen, "entry_url": m.cfg.EntryURL, "public_host": m.cfg.PublicHost},
+		"sites":         views,
+		"cluster":       map[string]any{"role": cluster.Role, "self_name": cluster.SelfName},
+		"site_requests": m.requestList(true),
+		"uptime":        int64(time.Since(m.started).Seconds()),
+		"version":       appVersion(),
 	})
 }
