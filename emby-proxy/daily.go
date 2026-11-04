@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,25 +21,30 @@ import (
 // 多台服务器时各台记自己处理的部分，从节点随统计上报，主节点面板显示各台之和。
 
 const (
-	dailyKeep   = 30
-	dailyMaxIPs = 5000
-	playDedup   = 30 * time.Minute
+	dailyKeep    = 30
+	dailyMaxIPs  = 5000
+	dailyMaxKeys = 32 // 国家 / 播放器各最多记这么多种，其余归「其他」
+	playDedup    = 30 * time.Minute
 )
 
 type DayStat struct {
-	Plays int64     `json:"plays"`
-	IPs   int       `json:"ips"`
-	Bytes int64     `json:"bytes"`
-	Hours [24]int64 `json:"hours"`          // 每小时开始播放的次数（热力图）
-	Last  int64     `json:"last,omitempty"` // 最后一次开始播放的时间
+	Plays     int64            `json:"plays"`
+	IPs       int              `json:"ips"`
+	Bytes     int64            `json:"bytes"`
+	Hours     [24]int64        `json:"hours"`               // 每小时开始播放的次数（热力图）
+	Last      int64            `json:"last,omitempty"`      // 最后一次开始播放的时间
+	Countries map[string]int64 `json:"countries,omitempty"` // 国家代码 → 开始播放次数（没有国家数据时记 ??）
+	Players   map[string]int64 `json:"players,omitempty"`   // 播放器名 → 开始播放次数
 }
 
 type dayAcc struct {
-	Plays int64           `json:"plays"`
-	Bytes int64           `json:"bytes"`
-	IPs   map[string]bool `json:"ips"`
-	Hours [24]int64       `json:"hours"`
-	Last  int64           `json:"last,omitempty"`
+	Plays     int64            `json:"plays"`
+	Bytes     int64            `json:"bytes"`
+	IPs       map[string]bool  `json:"ips"`
+	Hours     [24]int64        `json:"hours"`
+	Last      int64            `json:"last,omitempty"`
+	Countries map[string]int64 `json:"countries,omitempty"`
+	Players   map[string]int64 `json:"players,omitempty"`
 }
 
 type dailyStore struct {
@@ -80,8 +86,8 @@ func (d *dailyStore) acc(day, site string) *dayAcc {
 	return a
 }
 
-// play 记一次开始播放（PlaybackInfo）。
-func (d *dailyStore) play(site, ip, item string) {
+// play 记一次开始播放（PlaybackInfo）。cc 是客户端 IP 的国家代码（没有数据传空），ua 是 User-Agent。
+func (d *dailyStore) play(site, ip, item, cc, ua string) {
 	now := d.clock()
 	k := site + "|" + ip + "|" + item
 	d.mu.Lock()
@@ -101,6 +107,79 @@ func (d *dailyStore) play(site, ip, item string) {
 	a.Plays++
 	a.Hours[now.Hour()]++
 	a.Last = now.Unix()
+	if cc == "" {
+		cc = "??"
+	}
+	a.Countries = bump(a.Countries, cc)
+	a.Players = bump(a.Players, playerName(ua))
+}
+
+// bump 给 m[k] 加一；种类超过 dailyMaxKeys 时新 key 记到「其他」。
+func bump(m map[string]int64, k string) map[string]int64 {
+	if m == nil {
+		m = map[string]int64{}
+	}
+	if _, ok := m[k]; !ok && len(m) >= dailyMaxKeys {
+		k = "其他"
+	}
+	m[k]++
+	return m
+}
+
+// addCounts 把 src 逐 key 加到 dst 上（dst 可为 nil）。
+func addCounts(dst, src map[string]int64) map[string]int64 {
+	if len(src) == 0 {
+		return dst
+	}
+	if dst == nil {
+		dst = make(map[string]int64, len(src))
+	}
+	for k, v := range src {
+		dst[k] += v
+	}
+	return dst
+}
+
+// playerName 把 User-Agent 归一成播放器名字，面板统计用。
+func playerName(ua string) string {
+	l := strings.ToLower(strings.TrimSpace(ua))
+	if l == "" {
+		return "未知"
+	}
+	for _, p := range playerNames {
+		if strings.Contains(l, p.sub) {
+			return p.name
+		}
+	}
+	if strings.Contains(l, "emby") {
+		switch {
+		case strings.Contains(l, "tv"): // AndroidTV / tvOS / Apple TV
+			return "Emby TV"
+		case strings.Contains(l, "iphone"), strings.Contains(l, "ipad"), strings.Contains(l, "ios"):
+			return "Emby iOS"
+		case strings.Contains(l, "android"):
+			return "Emby Android"
+		}
+		return "Emby"
+	}
+	if strings.HasPrefix(l, "mozilla/") {
+		return "Emby Web"
+	}
+	name := strings.TrimSpace(ua)
+	if i := strings.IndexAny(name, "/ ("); i > 0 {
+		name = name[:i]
+	}
+	if r := []rune(name); len(r) > 24 {
+		name = string(r[:24])
+	}
+	return name
+}
+
+var playerNames = []struct{ sub, name string }{
+	{"senplayer", "SenPlayer"}, {"infuse", "Infuse"}, {"forward", "Forward"}, {"vidhub", "VidHub"},
+	{"hills", "Hills"}, {"yamby", "Yamby"}, {"fileball", "Fileball"}, {"rex/", "Rex"},
+	{"xiaohuan", "小幻影视"}, {"baomihua", "爆米花"}, {"bmh/", "爆米花"}, {"eplayerx", "EplayerX"},
+	{"jellyfin", "Jellyfin"},
 }
 
 // visit 记一个访问 IP。
@@ -150,7 +229,8 @@ func (d *dailyStore) export(n int) map[string]map[string]DayStat {
 			if out[day] == nil {
 				out[day] = map[string]DayStat{}
 			}
-			out[day][site] = DayStat{Plays: a.Plays, IPs: len(a.IPs), Bytes: a.Bytes, Hours: a.Hours, Last: a.Last}
+			out[day][site] = DayStat{Plays: a.Plays, IPs: len(a.IPs), Bytes: a.Bytes, Hours: a.Hours, Last: a.Last,
+				Countries: maps.Clone(a.Countries), Players: maps.Clone(a.Players)}
 		}
 	}
 	return out
@@ -247,6 +327,8 @@ func (a *Admin) mergedDaily(n int) map[string]map[string]DayStat {
 					cur.Hours[h] += v.Hours[h]
 				}
 				cur.Last = max(cur.Last, v.Last)
+				cur.Countries = addCounts(cur.Countries, v.Countries)
+				cur.Players = addCounts(cur.Players, v.Players)
 				data[day][site] = cur
 			}
 		}

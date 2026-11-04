@@ -508,7 +508,7 @@ func (s *SiteRT) serve(w http.ResponseWriter, r *http.Request, prefix string) {
 	rc.matchPath = strings.ToLower(unescRest)
 	if isPlaybackInfo(rc.matchPath) && !rc.ep {
 		if item := playItem(rc.matchPath); item != "" {
-			s.m.daily.play(s.cfg.ID, ip, item)
+			s.m.daily.play(s.cfg.ID, ip, item, s.m.geoLookupStr(ip), r.Header.Get("User-Agent"))
 		}
 	}
 	if stop, ok := playReportPath(r.Method, rc.matchPath); ok {
