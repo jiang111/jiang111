@@ -561,6 +561,24 @@ func (m *Manager) lineViews(id string) ([]lineView, []lineEvent) {
 	return out, append([]lineEvent(nil), h.events[id]...)
 }
 
+// lineReport 返回各站点的线路状态给主节点（不带地址和错误文本，大屏「线路健康」用）。
+func (m *Manager) lineReport() map[string][]lineView {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := map[string][]lineView{}
+	for _, s := range m.cfg.Sites {
+		lv, _ := m.lineViews(s.ID)
+		if len(lv) == 0 {
+			continue
+		}
+		for i := range lv {
+			lv[i].URL, lv[i].Err = "", ""
+		}
+		out[s.ID] = lv
+	}
+	return out
+}
+
 // activeUpstreamLocked 返回站点正在用的线路地址（保号直连上游时用），站点没在运行时返回主线路。调用方需持有 m.mu 读锁。
 func (m *Manager) activeUpstreamLocked(s *Site) string {
 	rt := m.sites[s.ID]

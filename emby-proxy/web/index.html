@@ -606,51 +606,6 @@ function ipPop(ips) {
       <button class="btn sm" data-ip="${esc(c.ip)}">复制</button></div>`).join('')}</div></div>`;
 }
 
-// 数字：data-n 是原始值，刷新后从上次显示的值补间到新值；切换到页面时汇总数字从 0 数上来
-const FMT = {i: v => String(Math.round(v)), b: v => fmtBytes(v), r: v => fmtBytes(v) + '/s'};
-const num = (k, v, f = 'i') => `<span data-k="${esc(k)}" data-n="${v}" data-f="${f}">${FMT[f](v)}</span>`;
-const numPrev = new Map(), numRAF = new Map();
-function tweenNums(root, fromZero) {
-  root.querySelectorAll('[data-n]').forEach(el => {
-    const k = el.dataset.k, to = +el.dataset.n, fmt = FMT[el.dataset.f];
-    const from = fromZero ? (el.closest('.totals') ? 0 : to) : numPrev.has(k) ? numPrev.get(k) : to;
-    numPrev.set(k, to);
-    cancelAnimationFrame(numRAF.get(k));
-    if (from === to || reduceMotion()) return;
-    const t0 = performance.now(), dur = fromZero ? 1200 : 600;
-    el.textContent = fmt(from);
-    const step = now => {
-      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 4);
-      el.textContent = fmt(from + (to - from) * e);
-      if (p < 1) numRAF.set(k, requestAnimationFrame(step));
-    };
-    numRAF.set(k, requestAnimationFrame(step));
-  });
-}
-
-// 就地更新 DOM：只改有变化的节点和属性。定时刷新用它代替 innerHTML，悬停、选中的文字、进行中的过渡都不会被打断，
-// 数值和柱状图也能平滑过渡。带 data-keep 的节点（如正在显示「已复制」的按钮）这一轮不动。
-function morph(el, html) {
-  const t = document.createElement('template');
-  t.innerHTML = html;
-  patch(el, t.content);
-}
-function patch(a, b) {
-  const an = [...a.childNodes], bn = [...b.childNodes];
-  bn.forEach((y, i) => {
-    const x = an[i];
-    if (!x) return a.appendChild(y);
-    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && x.dataset.id !== y.dataset.id)) return a.replaceChild(y, x);
-    if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; return; }
-    if (x.hasAttribute('data-keep')) return;
-    for (const {name} of [...x.attributes]) if (!y.hasAttribute(name)) x.removeAttribute(name);
-    for (const {name, value} of y.attributes) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
-    if (x.type === 'checkbox') x.checked = y.checked;
-    patch(x, y);
-  });
-  for (let i = an.length - 1; i >= bn.length; i--) an[i].remove();
-}
-
 // 切换页面时内容错峰上浮（apple.com 式）；之后 1.6 秒内不做定时刷新，免得打断入场。
 // 入场全部播完后摘掉 enter，之后就地更新新建的节点（如进出账号编辑时）不再重播入场
 let quietUntil = 0, enterT = 0;

@@ -7,42 +7,70 @@
 <meta name="referrer" content="no-referrer">
 <title>Emby 反代 · 数据大屏</title>
 <style>
-/* 大屏：固定深色，挂在电视 / 副屏上看；布局 4 列网格，窄屏单列 */
-:root{color-scheme:dark;--bg:#000;--card:#161617;--text:#f5f5f7;--muted:#a1a1a6;--line:rgba(255,255,255,.1);--teal:#40cbe0;--primary:#0a84ff;--green:#30d158;--danger:#ff453a;--chip:rgba(255,255,255,.07);
-  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+/* 大屏：挂在电视 / 副屏上扫一眼的只读看板。固定深色；两级材质（KPI 和「正在播放」浅一级，其余深一级）；
+   站点颜色 = 8 色环（后端按站点 ID 哈希），所有卡片同色；鼠标 10 秒不动隐藏顶栏 */
+:root{color-scheme:dark;--bg:#000;--card:#121214;--card2:#1b1b1e;--text:#f5f5f7;--muted:#a1a1a6;--faint:#6e6e73;--line:rgba(255,255,255,.08);--hi:rgba(255,255,255,.12);
+  --teal:#40cbe0;--blue:#0a84ff;--green:#30d158;--danger:#ff453a;--warn:#ffd60a;--chip:rgba(255,255,255,.07);
+  --c0:#40cbe0;--c1:#0a84ff;--c2:#bf5af2;--c3:#ff375f;--c4:#ff9f0a;--c5:#ffd60a;--c6:#30d158;--c7:#64d2ff;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+  --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.47 var(--font);-webkit-font-smoothing:antialiased}
-.top{display:flex;align-items:center;gap:16px;padding:18px 24px 0}
-.top h1{font-size:22px;margin:0;font-weight:600}
-.sp{flex:1}.kv{color:var(--muted);font-size:13px}
-.btn{background:var(--chip);color:var(--text);border:0;border-radius:999px;padding:6px 14px;font:inherit;cursor:pointer}
-.btn:hover{background:rgba(255,255,255,.12)}
-.wrap{padding:16px 24px 24px;display:grid;gap:16px;grid-template-columns:repeat(4,1fr)}
-.card{background:var(--card);border-radius:18px;padding:16px 18px;min-width:0}
-.card h3{margin:0 0 10px;font-size:14px;color:var(--muted);font-weight:500}
-.span2{grid-column:span 2}.span4{grid-column:span 4}
-.totals{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
-.tot b{display:block;font-size:34px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.tot .cap{color:var(--muted);font-size:13px}
-.chart{width:100%;height:auto;display:block}.chart .gd{stroke:var(--line)}.chart text{fill:var(--muted);font-size:11px}
-.chart .ar{fill:url(#gStat);opacity:.25}.chart .ln{fill:none;stroke:var(--teal);stroke-width:2}.chart circle{fill:var(--teal)}
-.heat{display:grid;grid-template-columns:64px repeat(24,1fr);gap:3px;font-size:11px;color:var(--muted);align-items:center}
-.heat i{height:24px;background:var(--teal);border-radius:3px;display:block}.heat .z{background:var(--chip)}
-.heatleg{display:flex;align-items:center;gap:4px;justify-content:flex-end;margin-top:6px;font-size:12px;color:var(--muted)}
-.heatleg i{width:14px;height:14px;border-radius:3px;background:var(--teal);display:inline-block}
-.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:var(--chip);border-radius:999px;padding:2px 10px;font-size:12px}
-.bars .b{display:grid;grid-template-columns:110px 1fr 70px;gap:10px;align-items:center;margin:6px 0;font-size:13px}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font);-webkit-font-smoothing:antialiased;letter-spacing:-.005em;overflow-x:hidden}
+.top{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;gap:16px;padding:14px 28px;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid var(--line);transition:opacity .4s ease,transform .4s ease}
+body.idle .top{opacity:0;transform:translateY(-100%);pointer-events:none}
+body.idle{cursor:none}
+.top h1{font:600 20px/1.2 var(--display);margin:0;letter-spacing:-.02em}
+.sp{flex:1}.kv{color:var(--muted);font-size:13px}.faint{color:var(--faint)}
+.btn{background:var(--chip);color:var(--text);border:0;border-radius:999px;padding:7px 16px;font:inherit;cursor:pointer;transition:background .15s,transform .1s}
+.btn:hover{background:var(--hi)}.btn:active{transform:scale(.97)}
+.wrap{padding:72px 28px 28px;display:grid;gap:14px;grid-template-columns:repeat(12,1fr);max-width:2200px;margin:0 auto}
+.card{background:var(--card);border-radius:20px;padding:18px 20px;min-width:0;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06)}
+.card.lite{background:var(--card2);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 .5px rgba(255,255,255,.08)}
+.card h3{margin:0 0 12px;font:500 13px/1.3 var(--font);color:var(--muted);letter-spacing:.01em;display:flex;align-items:center;gap:8px}
+.card h3 .sp{flex:1}
+.s3{grid-column:span 3}.s4{grid-column:span 4}.s8{grid-column:span 8}.s12{grid-column:span 12}
+.kpi .n{font:600 46px/1.05 var(--display);letter-spacing:-.03em;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.kpi .cap{color:var(--muted);font-size:13px;margin-top:6px}
+.delta{font:500 14px/1 var(--font);letter-spacing:0;padding:4px 8px;border-radius:999px;background:var(--chip);color:var(--muted)}
+.delta.up{color:var(--green);background:color-mix(in srgb,var(--green) 14%,transparent)}
+.delta.dn{color:var(--danger);background:color-mix(in srgb,var(--danger) 14%,transparent)}
+.pulse{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--green);animation:pulse 2s ease-out infinite;vertical-align:middle;margin-right:8px}
+.pulse.off{background:var(--faint);animation:none;box-shadow:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 55%,transparent)}100%{box-shadow:0 0 0 12px transparent}}
+.chart{width:100%;height:auto;display:block}.chart .gd{stroke:var(--line)}.chart text{fill:var(--faint);font-size:11px}
+.chart .ar{fill:url(#gStat);opacity:.22}.chart .ln{fill:none;stroke:var(--teal);stroke-width:2;stroke-linejoin:round}.chart circle{fill:var(--teal)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.heat{display:grid;grid-template-columns:68px repeat(24,1fr);gap:4px;font-size:11px;color:var(--faint);align-items:center}
+.heat i{height:26px;border-radius:6px;background:linear-gradient(135deg,var(--teal),var(--blue));display:block;transition:opacity .6s ease}
+.heat .z{background:var(--chip)}.heat i.now{outline:2px solid var(--text);outline-offset:-2px}.heat .nowh{color:var(--text);font-weight:600}
+.heatleg{display:flex;align-items:center;gap:4px;justify-content:flex-end;margin-top:8px;font-size:12px;color:var(--faint)}
+.heatleg i{width:14px;height:14px;border-radius:4px;background:linear-gradient(135deg,var(--teal),var(--blue));display:inline-block}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:var(--chip);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--muted)}
+.chip[class*=" c"]{color:var(--text);background:color-mix(in srgb,var(--sc) 18%,transparent)}
+.c0{--sc:var(--c0)}.c1{--sc:var(--c1)}.c2{--sc:var(--c2)}.c3{--sc:var(--c3)}.c4{--sc:var(--c4)}.c5{--sc:var(--c5)}.c6{--sc:var(--c6)}.c7{--sc:var(--c7)}
+.bars .b{display:grid;grid-template-columns:minmax(72px,1fr) 2fr 64px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
 .bars .b span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bars .b span:nth-child(2){height:8px;background:var(--chip);border-radius:4px;overflow:hidden}
-.bars .b i{display:block;height:100%;background:var(--teal);border-radius:4px}
-.bars .b span:last-child{text-align:right;font-variant-numeric:tabular-nums}
-.node{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
-.node:last-child{border:0}.node .dot{width:8px;height:8px;border-radius:50%;background:var(--danger)}.node .dot.on{background:var(--green)}
-.err{background:var(--card);border-radius:18px;padding:24px;margin:24px;text-align:center}.err a{color:var(--primary)}
-@media (max-width:1199px){.wrap{grid-template-columns:1fr}.span2,.span4{grid-column:span 1}.totals{grid-template-columns:repeat(2,1fr)}}
+.bars .b i{display:block;height:100%;background:var(--sc,var(--teal));border-radius:4px;transition:width .6s cubic-bezier(.32,.72,0,1)}
+.bars .b span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--sc,var(--teal));display:inline-block;flex:none}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.row:last-child{border:0}.row b{font-weight:600}.row .num{font-variant-numeric:tabular-nums;color:var(--muted)}
+.ok{color:var(--green)}.bad{color:var(--danger)}.warn{color:var(--warn)}
+.ln-list{display:flex;flex-wrap:wrap;gap:6px}
+.ln-list span{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--muted)}
+.ln-list span.on{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.ln-list span.down{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}
+.empty{color:var(--faint);font-size:13px;padding:12px 0}
+.err{background:var(--card);border-radius:20px;padding:28px;margin:96px auto;max-width:520px;text-align:center}.err a{color:var(--blue)}
+@media (max-width:1399px){.s3{grid-column:span 6}.s4{grid-column:span 6}.s8{grid-column:span 12}}
+@media (max-width:899px){.wrap{grid-template-columns:1fr;padding:64px 16px 16px}.s3,.s4,.s8,.s12{grid-column:span 1}.two{grid-template-columns:1fr}.kpi .n{font-size:38px}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}.bars .b i,.heat i{transition:none}}
 </style>
 </head>
 <body>
+<div class="top"><h1>Emby 反代 · 数据大屏</h1><div class="sp"></div><span class="kv" id="upd"></span><button class="btn" id="fs">全屏</button></div>
 <div id="app"></div>
 <script src="/charts.js"></script>
 <script>
@@ -53,7 +81,39 @@ function fmtBytes(n) {
   return (i ? n.toFixed(n >= 100 ? 0 : 1) : n) + ' ' + u[i];
 }
 const pad = n => String(n).padStart(2, '0');
-let timer = null;
+const fmtAgo = t => { if (!t) return '从未'; const s = Math.floor(Date.now() / 1000 - t); return s < 60 ? '刚刚' : s < 3600 ? Math.floor(s / 60) + ' 分钟前' : s < 86400 ? Math.floor(s / 3600) + ' 小时前' : Math.floor(s / 86400) + ' 天前'; };
+const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cls = c => 'c' + (c ?? 0);
+let timer = null, first = true;
+
+// 对比箭头：昨天同时段 / 前 7 天
+function delta(p, base, what) {
+  if (p === null || p === undefined) return `<span class="delta" title="还没有${what}的数据">—</span>`;
+  const up = p >= 0;
+  return `<span class="delta ${up ? 'up' : 'dn'}" title="${what} ${base} 次">${up ? '↑' : '↓'} ${Math.abs(Math.round(p))}%</span>`;
+}
+function colorBars(rows, fmt) {
+  const max = Math.max(1, ...rows.map(r => r.v));
+  return rows.length ? `<div class="bars">${rows.map(r => `<div class="b ${cls(r.color)}"><span title="${escHtml(r.name)}">${escHtml(r.name)}</span><span><i style="width:${(r.v / max * 100).toFixed(1)}%"></i></span><span>${fmt(r.v)}</span></div>`).join('')}</div>` : '<div class="empty">还没有数据</div>';
+}
+
+// 实时流量曲线：10 秒拿一次新序列，这 1 秒内从旧序列插值到新序列，看起来是连续推进的
+let rtFrom = null, rtTo = null, rtT0 = 0, rtRAF = 0;
+function rtSeries(now) {
+  if (!rtFrom || reduce()) return rtTo;
+  const p = Math.min(1, (now - rtT0) / 900), e = 1 - Math.pow(1 - p, 3);
+  return rtTo.map((v, i) => rtFrom[i] + (v - rtFrom[i]) * e);
+}
+function rtDraw(now) {
+  const el = $('#rt'); if (!el) return;
+  const s = rtSeries(now);
+  morph(el, lineChart(s.map((_, i) => String(i)), s, 'B', false));
+  if (now - rtT0 < 900 && !reduce()) rtRAF = requestAnimationFrame(rtDraw);
+}
+function rtUpdate(series) {
+  rtFrom = rtTo || series; rtTo = series; rtT0 = performance.now();
+  cancelAnimationFrame(rtRAF); rtRAF = requestAnimationFrame(rtDraw);
+}
 
 async function load() {
   let r;
@@ -68,35 +128,50 @@ async function load() {
 }
 
 function render(d) {
-  const t = new Date(d.now * 1000);
-  const site5 = d.sites_today.slice(0, 5).map(s => ({name: s.name, v: s.plays}));
-  const countries = d.countries.map(c => ({name: c.name, v: c.plays}));
-  const players = d.players.map(p => ({name: p.name, v: p.plays}));
-  const heatTot = d.sites_week.map(s => ({name: s.name, v: s.plays})).filter(r => r.v);
-  const rt = d.realtime.series, rtDays = rt.map((_, i) => String(i));
-  $('#app').innerHTML = `
-  <div class="top"><h1>Emby 反代 · 数据大屏</h1><div class="sp"></div>
-    <span class="kv">更新于 ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())} · 每 10 秒刷新</span>
-    <button class="btn" id="fs">全屏</button></div>
-  <div class="wrap">
-    <div class="card span4"><div class="totals">
-      <div class="tot"><b>${d.today.plays}</b><div class="cap">今天开播 · ${d.today.ips} 个 IP</div></div>
-      <div class="tot"><b>${d.week.plays}</b><div class="cap">7 天开播</div></div>
-      <div class="tot"><b>${fmtBytes(d.today.bytes)}</b><div class="cap">今天流量</div></div>
-      <div class="tot"><b>${fmtBytes(d.week.bytes)}</b><div class="cap">7 天流量</div></div>
-      <div class="tot"><b>${d.realtime.online}</b><div class="cap">在线 IP（最近 10 分钟）</div></div></div></div>
-    <div class="card span2"><h3>7 天每日开播</h3>${lineChart(d.days, d.plays)}</div>
-    <div class="card span2"><h3>最近 60 分钟流量（字节 / 分钟）</h3>${lineChart(rtDays, rt, 'B', false)}</div>
-    <div class="card span4"><h3>什么时候看得多（近 7 天）</h3>${heatMap(d.days, d.heat, heatTot)}</div>
-    <div class="card"><h3>今天各站点开播</h3>${barList(site5, v => v + ' 次')}</div>
-    <div class="card"><h3>国家分布（7 天）</h3>${barList(countries, v => v + ' 次')}</div>
-    <div class="card"><h3>播放器排行（7 天）</h3>${barList(players, v => v + ' 次')}</div>
-    <div class="card"><h3>${d.nodes ? '节点' : '7 天各站点流量'}</h3>${d.nodes
-      ? (d.nodes.length ? d.nodes.map(n => `<div class="node"><span class="dot ${n.online ? 'on' : ''}"></span><span>${escHtml(n.name)}</span><span class="sp"></span><span class="kv">今天 ${n.plays_today} 次</span></div>`).join('') : '<div class="kv">还没有从节点上报</div>')
-      : barList(d.sites_week.map(s => ({name: s.name, v: s.bytes})).filter(r => r.v), fmtBytes)}</div>
+  const t = new Date(d.now * 1000), hour = t.getHours();
+  $('#upd').textContent = `更新于 ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())} · 每 10 秒刷新`;
+  const heatTot = d.sites_week.map(s => ({name: s.name, v: s.plays, cls: cls(s.color)})).filter(r => r.v);
+  const playing = d.playing, nodes = d.nodes;
+  const html = `<div class="wrap">
+    <div class="card lite kpi s3"><div class="n">${num('today', d.today.plays)}${delta(d.compare.today_pct, d.compare.yesterday, '昨天同时段')}</div><div class="cap">今天开播 · ${num('tip', d.today.ips)} 个 IP</div></div>
+    <div class="card lite kpi s3"><div class="n">${num('week', d.week.plays)}${delta(d.compare.week_pct, d.compare.prev_week, '前 7 天')}</div><div class="cap">7 天开播</div></div>
+    <div class="card lite kpi s3"><div class="n">${num('tb', d.today.bytes, 'b')}</div><div class="cap">今天流量 · 7 天 ${num('wb', d.week.bytes, 'b')}</div></div>
+    <div class="card lite kpi s3"><div class="n"><span class="pulse ${playing.streams ? '' : 'off'}"></span>${num('live', playing.streams)}</div><div class="cap">正在播放 · 在线 ${num('on', d.realtime.online)} 个 IP</div></div>
+
+    <div class="card s8"><div class="two">
+      <div><h3>7 天每日开播</h3>${lineChart(d.days, d.plays)}</div>
+      <div><h3>最近 60 分钟流量<span class="sp"></span><span class="faint">字节 / 分钟</span></h3><div id="rt" data-keep>${lineChart(d.realtime.series.map((_, i) => String(i)), d.realtime.series, 'B', false)}</div></div>
+    </div></div>
+    <div class="card lite s4"><h3>正在播放<span class="sp"></span><span class="faint">${playing.streams} 个会话</span></h3>
+      ${playing.sites.length ? colorBars(playing.sites.map(s => ({name: s.name, v: s.streams, color: s.color})), v => v + ' 路') : '<div class="empty">此刻没有人在看</div>'}
+      ${playing.countries.length ? `<div class="chips" style="margin-top:12px">${playing.countries.map(c => `<span class="chip">${escHtml(c.name)} ${c.plays}</span>`).join('')}</div>` : ''}</div>
+
+    <div class="card s12"><h3>什么时候看得多<span class="sp"></span><span class="faint">近 7 天 × 24 小时，描边的是现在</span></h3>${heatMap(d.days, d.heat, heatTot, {now: {row: d.days.length - 1, h: hour}})}</div>
+
+    <div class="card s3"><h3>线路健康<span class="sp"></span><span class="faint">${nodes ? '各节点自己的选路' : '本机'}</span></h3>${d.lines.length ? d.lines.map(l => `<div class="row ${cls(l.color)}" style="align-items:flex-start"><span class="dot" style="margin-top:4px"></span><div style="flex:1;min-width:0"><b>${escHtml(l.name)}</b>
+        ${l.nodes.map(n => `<div class="ln-list" style="margin-top:4px">${nodes ? `<span class="faint" style="background:none;padding-left:0">${escHtml(n.node)}</span>` : ''}${n.lines.map(x => `<span class="${x.down ? 'down' : x.active ? 'on' : ''}" title="${escHtml(x.name)}${x.checked ? ' · ' + fmtAgo(x.checked) + '测' : ''}">${escHtml(x.name)}${x.down ? ' 断' : x.ms ? ' ' + x.ms + 'ms' : ''}</span>`).join('')}</div>`).join('')}</div></div>`).join('') : '<div class="empty">还没有线路数据</div>'}</div>
+    <div class="card s3"><h3>${nodes ? '节点' : '7 天各站点流量'}</h3>${nodes
+      ? (nodes.length ? nodes.map(n => `<div class="row"><span class="dot" style="--sc:${n.online && !n.down ? 'var(--green)' : 'var(--danger)'}"></span><b>${escHtml(n.name)}</b>
+          ${n.in_dns === false ? '<span class="warn" title="不在 DNS 记录里">DNS 外</span>' : ''}<span class="sp"></span>
+          <span class="num" title="本月流量 · 权重 ${n.weight}">${fmtBytes(n.month_bytes)}${n.weight !== 1 ? ' · ×' + n.weight : ''}</span><span class="num">今天 ${n.plays_today}</span>
+          <span class="num faint">${n.online ? fmtAgo(n.last_report) : '失联'}</span></div>`).join('') : '<div class="empty">还没有从节点上报</div>')
+      : colorBars(d.sites_week.map(s => ({name: s.name, v: s.bytes, color: s.color})).filter(r => r.v), fmtBytes)}</div>
+    <div class="card s3"><h3>国家分布<span class="sp"></span><span class="faint">7 天</span></h3>${barList(d.countries.map(c => ({name: c.name, v: c.plays})), v => v + ' 次')}</div>
+    <div class="card s3"><h3>播放器排行<span class="sp"></span><span class="faint">7 天</span></h3>${barList(d.players.map(p => ({name: p.name, v: p.plays})), v => v + ' 次')}</div>
   </div>`;
-  $('#fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  const app = $('#app');
+  if (first) app.innerHTML = html; else morph(app, html);
+  tweenNums(app, first);
+  rtUpdate(d.realtime.series);
+  first = false;
 }
+
+$('#fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+// 鼠标 10 秒不动：收起顶栏、藏光标
+let idleT = 0;
+const wake = () => { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 10000); };
+['mousemove', 'keydown', 'touchstart'].forEach(e => addEventListener(e, wake, {passive: true}));
+wake();
 
 load();
 timer = setInterval(() => { if (!document.hidden) load(); }, 10000);
