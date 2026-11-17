@@ -1,0 +1,17 @@
+[Unit]
+Description=出口流量入库（RustNet 日志 → SQLite）
+After=rustnet.service
+
+[Service]
+# 需要 root：RustNet 降权后写出的日志属主是 nobody、权限 0600
+ExecStart=/usr/bin/python3 /opt/egress-monitor/egress.py ingest
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/egress-monitor /var/log/rustnet
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

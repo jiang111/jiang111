@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>出口流量</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<main id="login" class="login" hidden>
+  <form id="login-form" autocomplete="off">
+    <h1>出口流量</h1>
+    <label for="password">访问密码</label>
+    <input id="password" type="password" autocomplete="current-password" required autofocus>
+    <p id="login-error" class="error" role="alert"></p>
+    <button type="submit">登录</button>
+  </form>
+</main>
+
+<div id="app" class="app" hidden>
+  <header class="top">
+    <h1>出口流量</h1>
+    <div class="ranges" role="group" aria-label="时间范围">
+      <button type="button" data-preset="today">今天</button>
+      <button type="button" data-preset="7d">近 7 天</button>
+      <button type="button" data-preset="30d">近 30 天</button>
+      <button type="button" data-preset="custom">自定义</button>
+    </div>
+    <button type="button" id="logout" class="quiet">退出登录</button>
+  </header>
+
+  <form id="custom" class="custom" hidden>
+    <label>从 <input type="date" id="date-from" required></label>
+    <label>到 <input type="date" id="date-to" required></label>
+    <button type="submit">查看</button>
+  </form>
+
+  <p id="notice" class="notice" role="status" hidden></p>
+
+  <section class="panel" aria-labelledby="total">
+    <div class="lead">
+      <p id="total" class="total">—</p>
+      <p id="total-note" class="total-note"></p>
+    </div>
+    <dl class="stats">
+      <div><dt><i class="key down"></i>下行</dt><dd id="s-down">—</dd></div>
+      <div><dt><i class="key up"></i>上行</dt><dd id="s-up">—</dd></div>
+      <div><dt>连接数</dt><dd id="s-conns">—</dd></div>
+      <div><dt>站点数</dt><dd id="s-domains">—</dd></div>
+    </dl>
+    <div id="chart" class="chart"></div>
+    <details class="table-view">
+      <summary>以表格查看这段趋势</summary>
+      <div class="scroll"><table id="trend-table"></table></div>
+    </details>
+  </section>
+
+  <section class="panel" aria-labelledby="sites-title">
+    <div class="sites-head">
+      <h2 id="sites-title">流向站点</h2>
+      <input id="search" type="search" placeholder="搜索域名或 IP" aria-label="搜索域名或 IP">
+    </div>
+    <div class="scroll"><table id="sites" class="sites"></table></div>
+    <p id="sites-empty" class="empty" hidden></p>
+  </section>
+
+  <p id="latest" class="foot"></p>
+</div>
+
+<dialog id="detail" class="detail" aria-labelledby="d-title">
+  <header>
+    <h2 id="d-title"></h2>
+    <button type="button" id="d-close" class="quiet">关闭</button>
+  </header>
+  <p id="d-note" class="total-note"></p>
+  <div id="d-chart" class="chart small"></div>
+  <h3>子域名</h3>
+  <div class="scroll"><table id="d-hosts"></table></div>
+  <h3>最近的连接</h3>
+  <p id="d-conns-note" class="total-note"></p>
+  <div class="scroll"><table id="d-conns"></table></div>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>

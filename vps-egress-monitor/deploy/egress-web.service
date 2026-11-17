@@ -1,0 +1,25 @@
+[Unit]
+Description=出口流量网页
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# 直接暴露在公网上，所以用非特权用户跑，对数据库只有读权限
+User=egress
+Group=egress
+ExecStart=/usr/bin/python3 /opt/egress-monitor/egress.py serve
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+MemoryMax=256M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

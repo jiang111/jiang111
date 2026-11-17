@@ -1,0 +1,14 @@
+[Unit]
+Description=RustNet 出口流量记录
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# 每次启动换一个日志文件名；stdout 是每 500ms 一份的全量快照（约 1.4 MB/s），必须丢弃
+ExecStart=/bin/sh -c 'exec /usr/local/bin/rustnet --headless --no-resolve-dns --json-log /var/log/rustnet/conn-$$(date +%%Y%%m%%d-%%H%%M%%S).jsonl'
+StandardOutput=null
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
